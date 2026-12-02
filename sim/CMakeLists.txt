@@ -35,7 +35,7 @@ FetchContent_MakeAvailable(lvgl)
 
 # ---- Firmware components (the same sources the device builds) ---------------
 set(NMT_COMPONENTS ${CMAKE_CURRENT_SOURCE_DIR}/../components)
-foreach(c tof calib correction safety nmt_hal hal_mock ui sim_device)
+foreach(c tof calib safety nmt_hal hal_mock ui sim_device)
     add_subdirectory(${NMT_COMPONENTS}/${c} ${CMAKE_BINARY_DIR}/components/${c})
 endforeach()
 

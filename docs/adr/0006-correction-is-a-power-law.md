@@ -1,6 +1,7 @@
 # The facial-to-peripheral correction is a power law, not a multiplier
 
-**Status:** accepted — exponent value pending
+**Status:** superseded by ADR-0016 (2026-12-01): no exponent or citation exists,
+so the device applies no correction and reports the facial TOF ratio
 **Fills a gap in:** Design Specifications Rev 1 §5.1.1 and §5.1.2, which require a
 "validated correction algorithm" and a displayed peripheral-equivalent ratio but
 define neither. **Extends:** §5.7.4 (Settings Flowchart), which has no home for it.

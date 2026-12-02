@@ -19,7 +19,7 @@
 // --snapshot starts monitoring, waits for the first Train-of-Four to be
 // displayed, saves the screen as a BMP and exits. --blockade presses B that
 // many times first; --page opens a page by name (menu, measurement, ...,
-// entry for the exponent keypad); --fault raises a stimulator fault.
+// entry for the θ keypad); --fault raises a stimulator fault.
 
 #include <SDL.h>
 
@@ -88,7 +88,7 @@ bool open_page(ui::App& app, const char* name) {
     };
     if (std::strcmp(name, "entry") == 0) {
         app.go(ui::Page::Measurement);
-        app.open_entry(ui::Field::Exponent);
+        app.open_entry(ui::Field::Theta);
         return true;
     }
     for (const Named& n : kPages) {

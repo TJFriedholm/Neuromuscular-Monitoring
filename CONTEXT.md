@@ -79,7 +79,9 @@ equivalent, so it is optimistic — it is not directly comparable to the clinica
 
 **Peripheral-Equivalent TOF Ratio**:
 A Facial TOF Ratio adjusted to estimate what the adductor pollicis would have read.
-The value a clinician compares against 0.90.
+**This device does not produce one** (ADR-0016): no validated, cited conversion
+exists, so it reports the Facial TOF Ratio and says no peripheral equivalent is
+available.
 _Avoid_: corrected ratio, true ratio
 
 **Ratio Validity**:

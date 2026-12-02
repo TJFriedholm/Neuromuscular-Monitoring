@@ -34,27 +34,23 @@ void MonitorPage::create(lv_obj_t* body, App& app) {
     lv_obj_t* top = row(root, 20, LV_FLEX_ALIGN_START);
     lv_obj_set_size(top, lv_pct(100), 300);
 
-    // Ratio card: Peripheral-Equivalent TOF Ratio, headed "Train of Four ratio",
-    // with the Facial TOF Ratio it was derived from underneath (ADR-0009).
+    // Ratio card: the measured Facial TOF Ratio, with a note underneath that no
+    // peripheral equivalent is available (ADR-0016).
     ratio_card_ = column(top, 10);
     card(ratio_card_, 2);
     lv_obj_set_size(ratio_card_, 580, lv_pct(100));
     lv_obj_set_style_pad_hor(ratio_card_, 24, 0);
     lv_obj_set_style_pad_ver(ratio_card_, 18, 0);
-    label(ratio_card_, &plex_sans_32, color::kMuted, "Train of Four ratio");
+    label(ratio_card_, &plex_sans_32, color::kMuted, "Facial TOF ratio");
     lv_obj_t* value_row = row(ratio_card_, 24);
     lv_obj_set_size(value_row, lv_pct(100), LV_SIZE_CONTENT);
-    peripheral_ = label(value_row, &plex_mono_120_semibold, color::kGrey);
+    ratio_ = label(value_row, &plex_mono_120_semibold, color::kGrey);
     chip_ = label(value_row, &plex_sans_32_semibold, color::kGrey);
     lv_obj_set_style_pad_hor(chip_, 14, 0);
     lv_obj_set_style_pad_ver(chip_, 6, 0);
     lv_obj_set_style_radius(chip_, 8, 0);
     lv_obj_set_style_bg_opa(chip_, LV_OPA_COVER, 0);
     spacer(ratio_card_);
-    facial_row_ = row(ratio_card_, 16, LV_FLEX_ALIGN_END);
-    lv_obj_set_size(facial_row_, lv_pct(100), LV_SIZE_CONTENT);
-    label(facial_row_, &plex_sans_32, color::kMuted, "Facial");
-    facial_ = label(facial_row_, &plex_mono_46_medium, color::kSoft);
     ratio_note_ = label(ratio_card_, &plex_sans_32, color::kMuted);
 
     // TOF Count card. Wide enough for "Twitch count" at 32 px (186 px).
@@ -119,17 +115,14 @@ void MonitorPage::create(lv_obj_t* body, App& app) {
 }
 
 void MonitorPage::show(const MonitorView& v) {
-    set_text(peripheral_, v.peripheral);
-    lv_obj_set_style_text_color(peripheral_, tone_color(v.ratio_tone), 0);
+    set_text(ratio_, v.ratio);
+    lv_obj_set_style_text_color(ratio_, tone_color(v.ratio_tone), 0);
     lv_obj_set_style_border_color(ratio_card_, tone_border(v.ratio_tone), 0);
     set_visible(chip_, v.show_chip);
     set_text(chip_, v.chip);
     lv_obj_set_style_text_color(chip_, tone_color(v.ratio_tone), 0);
     lv_obj_set_style_bg_color(chip_, tone_chip(v.ratio_tone), 0);
 
-    set_visible(facial_row_, v.show_facial);
-    set_visible(ratio_note_, !v.show_facial);
-    set_text(facial_, v.facial);
     set_text(ratio_note_, v.ratio_note);
 
     set_text(count_, v.count);

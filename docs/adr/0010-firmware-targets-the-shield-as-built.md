@@ -39,7 +39,7 @@ current readback.
 
 Hardware is frozen for this build. Firmware that waits for the spec's parts has
 nothing to run on. The layering (ADR-0002) means only the drivers and the HAL
-constants see the difference; `tof`, `calib`, `correction`, `safety` and `ui`
+constants see the difference; `tof`, `calib`, `safety` and `ui` (and, at the time, `correction`; see ADR-0016)
 are unchanged.
 
 ## The 30 mA limit

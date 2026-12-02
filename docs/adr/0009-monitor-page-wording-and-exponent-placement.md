@@ -1,6 +1,9 @@
 # Monitor page wording, and the exponent shown in Settings only
 
-**Status:** accepted — the wording is a usability risk to test with clinicians
+**Status:** amended by ADR-0016 (2026-12-01): there is no correction, so the ratio
+card is headed "Facial TOF ratio" and shows the measured value, with "No
+peripheral equivalent" under it; the exponent setting is gone. The Twitch count
+heading and the T1 amplitude decision below still stand.
 **Amends:** ADR-0006, Consequences ("the exponent must be … shown on screen beside
 the corrected value"). **Affects:** Design Specifications Rev 1, §5.2 (Monitor
 screen content).

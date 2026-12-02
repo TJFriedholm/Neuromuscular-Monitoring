@@ -72,7 +72,7 @@ conv plex_sans_46_medium    46  "$SANS-Medium"   --range "$TEXT_RANGE"
 conv plex_sans_46_semibold  46  "$SANS-SemiBold" --range "$TEXT_RANGE"
 conv plex_mono_46_medium    46  "$MONO-Medium"   --range "$MONO_RANGE" \
                                 "$SANS-Medium"   --range "$GREEK_RANGE"
-# Tier 1: Peripheral-Equivalent TOF Ratio, TOF Count, fault title.
+# Tier 1: Facial TOF Ratio, TOF Count, fault title.
 conv plex_sans_77_bold      77  "$SANS-Bold"     --range "$TEXT_RANGE"
 # Number displays, above the 77 px minimum.
 conv plex_mono_120_semibold 120 "$MONO-SemiBold" --symbols "$DIGITS_SYMBOLS"

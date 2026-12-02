@@ -25,12 +25,8 @@ Tile field_tile(const char* name, Field f, const Snapshot& s) {
     t.target.field = f;
     const FieldSpec& fs = spec(f);
     const float v = value_of(s.settings, f);
-    if (f == Field::Exponent) {
-        std::snprintf(t.value, sizeof t.value, "n %.*f", fs.decimals, static_cast<double>(v));
-    } else {
-        std::snprintf(t.value, sizeof t.value, "%.*f%s%s", fs.decimals, static_cast<double>(v),
-                      fs.unit[0] != '\0' ? " " : "", fs.unit);
-    }
+    std::snprintf(t.value, sizeof t.value, "%.*f%s%s", fs.decimals, static_cast<double>(v),
+                  fs.unit[0] != '\0' ? " " : "", fs.unit);
     return t;
 }
 
@@ -89,7 +85,6 @@ int tiles_for(Page p, const Snapshot& s, Tile out[kMaxTiles]) {
             break;
         case Page::Measurement:
             out[n++] = field_tile("Repeat interval", Field::Interval, s);
-            out[n++] = field_tile("Correction exponent", Field::Exponent, s);
             out[n++] = field_tile("Detection threshold \xCE\xB8", Field::Theta, s);
             break;
         case Page::Stimulation: {

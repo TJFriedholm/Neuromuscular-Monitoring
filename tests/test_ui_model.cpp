@@ -13,7 +13,7 @@ namespace {
 
 // A Train-of-Four already computed by the real core functions, so these tests
 // exercise the same inputs the device produces.
-ui::MonitorInput measured(float t1, float fade, float exponent = 2.0f) {
+ui::MonitorInput measured(float t1, float fade) {
     ui::MonitorInput in;
     in.state = safety::State::Ready;
     in.has_measurement = true;
@@ -24,8 +24,6 @@ ui::MonitorInput measured(float t1, float fade, float exponent = 2.0f) {
         a *= fade;
     }
     in.tof = tof::compute(in.amps_mv, 0.10f);
-    in.correction = in.tof.ratio_valid ? correction::apply(in.tof.ratio, exponent)
-                                       : correction::Result{correction::Status::InvalidInput, NAN};
     return in;
 }
 
@@ -33,38 +31,40 @@ ui::MonitorInput measured(float t1, float fade, float exponent = 2.0f) {
 
 // --- the ratio card: the screen's primary number ---
 
-static void test_below_alarm_limit_shows_peripheral_in_caution() {
+static void test_shows_the_facial_ratio_as_measured() {
     const ui::MonitorView v = ui::present(measured(2.0f, 0.955f));
-    // facial 0.955^3 = 0.871; peripheral 0.871^2 = 0.759
-    TEST_ASSERT_EQUAL_STRING("0.76", v.peripheral);
-    TEST_ASSERT_EQUAL_STRING("0.87", v.facial);
+    // facial 0.955^3 = 0.871, shown as is: no correction (ADR-0016).
+    TEST_ASSERT_EQUAL_STRING("0.87", v.ratio);
     TEST_ASSERT_EQUAL(ui::Tone::Caution, v.ratio_tone);
     TEST_ASSERT_EQUAL_STRING("Below 0.90", v.chip);
-    TEST_ASSERT_TRUE(v.show_facial);
+}
+
+static void test_says_no_peripheral_equivalent_is_available() {
+    const ui::MonitorView v = ui::present(measured(2.0f, 0.955f));
+    TEST_ASSERT_EQUAL_STRING("No peripheral equivalent", v.ratio_note);
 }
 
 static void test_at_alarm_limit_reads_as_reached() {
-    // The limit is inclusive: exactly 0.90 must certify, as in correction.hpp.
+    // The limit is inclusive: exactly 0.90 reads as reached.
     ui::MonitorInput in = measured(2.0f, 0.99f);
-    in.correction = correction::Result{correction::Status::Ok, 0.90f};
+    in.tof.ratio = 0.90f;
     const ui::MonitorView v = ui::present(in);
     TEST_ASSERT_EQUAL(ui::Tone::Good, v.ratio_tone);
     TEST_ASSERT_EQUAL_STRING("0.90 reached", v.chip);
 }
 
-static void test_ratio_above_one_is_suspect_and_has_no_peripheral() {
-    // T4 > T1 is not recovery. Showing a peripheral value would read as "fully
-    // recovered" on a suspect measurement.
+static void test_ratio_above_one_is_shown_but_suspect() {
+    // T4 > T1 is not recovery. The value is shown unclamped (ADR-0004) but
+    // never as "reached".
     const ui::MonitorView v = ui::present(measured(2.0f, 1.02f));
+    TEST_ASSERT_EQUAL_STRING("1.06", v.ratio);  // 1.02^3
     TEST_ASSERT_EQUAL_STRING("Suspect", v.chip);
     TEST_ASSERT_EQUAL(ui::Tone::Caution, v.ratio_tone);
-    TEST_ASSERT_NULL(std::strstr(v.peripheral, "."));  // no number shown
-    TEST_ASSERT_TRUE(v.show_facial);                  // the raw facial ratio still is
 }
 
 static void test_missing_t4_withholds_ratio_and_points_to_count() {
     const ui::MonitorView v = ui::present(measured(2.0f, 0.2f));  // T3, T4 below θ
-    TEST_ASSERT_FALSE(v.show_facial);
+    TEST_ASSERT_NULL(std::strstr(v.ratio, "."));  // no number shown
     TEST_ASSERT_EQUAL_STRING("No ratio", v.chip);
     TEST_ASSERT_EQUAL_STRING("T4 absent. Follow the count.", v.ratio_note);
     TEST_ASSERT_EQUAL_STRING("2", v.count);
@@ -74,14 +74,6 @@ static void test_no_response_asks_to_check_placement() {
     const ui::MonitorView v = ui::present(measured(0.0f, 1.0f));
     TEST_ASSERT_EQUAL_STRING("0", v.count);
     TEST_ASSERT_EQUAL_STRING("No response. Check placement.", v.ratio_note);
-}
-
-static void test_unconfigured_exponent_shows_no_peripheral() {
-    ui::MonitorInput in = measured(2.0f, 0.99f);
-    in.correction = correction::Result{correction::Status::NotConfigured, NAN};
-    const ui::MonitorView v = ui::present(in);
-    TEST_ASSERT_EQUAL_STRING("No exponent", v.chip);
-    TEST_ASSERT_NULL(std::strstr(v.peripheral, "."));
 }
 
 // --- before any measurement ---
@@ -153,12 +145,12 @@ static void test_bars_mark_detection_and_clamp_fill() {
 
 int main() {
     UNITY_BEGIN();
-    RUN_TEST(test_below_alarm_limit_shows_peripheral_in_caution);
+    RUN_TEST(test_shows_the_facial_ratio_as_measured);
+    RUN_TEST(test_says_no_peripheral_equivalent_is_available);
     RUN_TEST(test_at_alarm_limit_reads_as_reached);
-    RUN_TEST(test_ratio_above_one_is_suspect_and_has_no_peripheral);
+    RUN_TEST(test_ratio_above_one_is_shown_but_suspect);
     RUN_TEST(test_missing_t4_withholds_ratio_and_points_to_count);
     RUN_TEST(test_no_response_asks_to_check_placement);
-    RUN_TEST(test_unconfigured_exponent_shows_no_peripheral);
     RUN_TEST(test_idle_shows_placeholders_and_enables_start_only);
     RUN_TEST(test_running_disables_start_and_enables_stop);
     RUN_TEST(test_calibrating_hides_next_measurement);

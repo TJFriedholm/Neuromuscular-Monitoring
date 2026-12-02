@@ -89,7 +89,7 @@ Do not change clinical behavior without either matching the spec or writing an A
 
 ## Architecture rules
 
-- Layering: drivers -> hal interfaces -> core logic (tof, calib, correction,
+- Layering: drivers -> hal interfaces -> core logic (tof, calib,
   safety) -> ui. Maps onto the spec's four layers in §5.7.2.
 - Core logic and UI must NOT include ESP-IDF headers, so they build and test on
   the host.
@@ -118,7 +118,7 @@ Do not change clinical behavior without either matching the spec or writing an A
   predates ADR-0006 and ADR-0008: its Main and Settings screens still show a "× 0.80"
   multiplier, and its sizes are desktop pixels. Treat it as a layout sketch, not a spec.
 - **Sizes come from millimetres and viewing distance, not pixels** (ADR-0008).
-  Minimum font sizes: 77 px for TOF Count / peripheral ratio / fault title, 46 px for
+  Minimum font sizes: 77 px for TOF Count / facial TOF ratio / fault title, 46 px for
   secondary values, 32 px for labels and button text. Touch targets ≥ 116 px
   (10 mm), ≥ 58 px (5 mm) apart (§5.2.3).
 - Fonts: IBM Plex Sans/Mono converted with `lv_font_conv` at fixed sizes by
@@ -137,7 +137,7 @@ Do not change clinical behavior without either matching the spec or writing an A
 ## Repo layout
 
 ```
-components/   tof, calib, correction, safety, nmt_hal, hal_mock, ui,
+components/   tof, calib, safety, nmt_hal, hal_mock, ui,
               sim_device (simulated patient for sim/ and the demo firmware),
               shield (drivers for the NME shield: ADS122C04, AD5241, RMT pulse
               one-shot; ShieldStimulator and ShieldEmg implement the HAL)
@@ -190,11 +190,9 @@ idf.py -C firmware build
 idf.py -C firmware -p /dev/cu.usbmodem5C931595651 flash monitor   # Ctrl+] quits
 ```
 
-`firmware/` is currently the **demo build** (`NMT_DEMO_BUILD` in
-`firmware/CMakeLists.txt`): the real UI and core logic driven by `sim_device`,
-as the simulator is. It is exempt from the correction-exponent check (ADR-0006)
-and must stop being so before any driver that stimulates is linked, so it sets
-`EXCLUDE_COMPONENTS shield`. The bench keys (B, I, F, A) are typed into the
+`firmware/` is currently the **demo build**: the real UI and core logic driven
+by `sim_device`, as the simulator is. It runs a simulated patient, so it sets
+`EXCLUDE_COMPONENTS shield` and links nothing that stimulates. The bench keys (B, I, F, A) are typed into the
 serial monitor.
 
 `bench/` is where the shield drivers run. Type `help` at the `bench>` prompt;
@@ -242,20 +240,20 @@ validated in MATLAB first, then ported to C++. MATLAB exports golden test vector
 - TOF timing: 4 pulses at 2 Hz (500 ms apart).
 - Supramaximal calibration is mandatory before monitoring: ramp current until the
   response plateaus, then ×1.3 (§5.1.2, §5.7.11 Algorithm 2, corrected by ADR-0003).
-- Peripheral-equivalent ratio = facial ratio **raised to** a user-adjustable
-  exponent bounded to [1.0, 4.0] (ADR-0006). Must satisfy f(1)=1, or the 0.90
-  threshold becomes unreachable. The exponent's default is still outstanding.
+- **No peripheral-equivalent ratio** (ADR-0016, supersedes ADR-0006). The device
+  reports the facial TOF ratio as measured, headed "Facial TOF ratio", with "No
+  peripheral equivalent" under it. No correction, no exponent setting. A facial
+  0.90 does not show peripheral recovery; the alarm limit compares against the
+  facial value. Do not add a correction without a cited source and an ADR.
 
 ## Status
 
-- Done: `tof`, `calib`, `correction`, `safety` (fault latch + TOF state machine),
+- Done: `tof`, `calib`, `safety` (fault latch + TOF state machine),
   `nmt_hal` interfaces, `hal_mock`, `ui` (Monitor, Signal, Menu and settings
-  pages, keypad entry, Fault), SDL simulator. 125 host unit tests passing.
+  pages, keypad entry, Fault), SDL simulator. 124 host unit tests passing.
   Demo firmware runs on the board (2026-10-26). Shield drivers and bench
   firmware written and built (2026-11-18), not yet run on the shield.
 - Open:
-  - Correction exponent default value and citation (blocks the device build by
-    design — see ADR-0006)
   - θ (detection threshold, mV) and Δ (plateau threshold, mV) need bench values
   - Signal quality indicator: required by §5.3.2/§5.3.3, undefined
   - PTC and DBS modes: required by §5.1.2, no algorithms specified

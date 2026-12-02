@@ -2,7 +2,6 @@
 
 #include <cstring>
 
-#include "correction/correction.hpp"
 #include "ui/menu_model.hpp"
 #include "ui/settings.hpp"
 #include "unity.h"
@@ -31,12 +30,6 @@ ui::Entry typed(ui::Field f, const char* keys) {
 
 // --- bounds ---
 
-static void test_exponent_bounds_match_correction() {
-    // The keypad must not accept an exponent correction::apply would reject.
-    TEST_ASSERT_EQUAL_FLOAT(correction::kExponentMin, ui::spec(ui::Field::Exponent).min);
-    TEST_ASSERT_EQUAL_FLOAT(correction::kExponentMax, ui::spec(ui::Field::Exponent).max);
-}
-
 static void test_bounds_are_inclusive() {
     TEST_ASSERT_TRUE(ui::in_range(ui::Field::PulseWidth, 200.0f));
     TEST_ASSERT_TRUE(ui::in_range(ui::Field::PulseWidth, 300.0f));
@@ -49,7 +42,7 @@ static void test_bounds_are_inclusive() {
 // --- keypad editing ---
 
 static void test_typing_builds_the_number() {
-    TEST_ASSERT_EQUAL_STRING("2.5", typed(ui::Field::Exponent, "2.5").buf);
+    TEST_ASSERT_EQUAL_STRING("0.85", typed(ui::Field::AlarmLimit, "0.85").buf);
 }
 
 static void test_leading_zero_is_replaced() {
@@ -69,8 +62,8 @@ static void test_point_is_ignored_on_whole_number_field() {
 }
 
 static void test_delete_removes_last_character() {
-    TEST_ASSERT_EQUAL_STRING("2", typed(ui::Field::Exponent, "2.<").buf);
-    TEST_ASSERT_EQUAL_STRING("", typed(ui::Field::Exponent, "<").buf);
+    TEST_ASSERT_EQUAL_STRING("0", typed(ui::Field::AlarmLimit, "0.<").buf);
+    TEST_ASSERT_EQUAL_STRING("", typed(ui::Field::AlarmLimit, "<").buf);
 }
 
 static void test_length_is_capped() {
@@ -80,34 +73,34 @@ static void test_length_is_capped() {
 // --- validation ---
 
 static void test_empty_entry_cannot_be_entered() {
-    const ui::EntryCheck c = ui::check(typed(ui::Field::Exponent, ""));
+    const ui::EntryCheck c = ui::check(typed(ui::Field::AlarmLimit, ""));
     TEST_ASSERT_FALSE(c.valid);
     TEST_ASSERT_FALSE(c.error);
-    TEST_ASSERT_EQUAL_STRING("Allowed 1.0 \xE2\x80\x93 4.0", c.message);
+    TEST_ASSERT_EQUAL_STRING("Allowed 0.50 \xE2\x80\x93 1.00", c.message);
 }
 
 static void test_value_in_range_is_valid() {
-    const ui::EntryCheck c = ui::check(typed(ui::Field::Exponent, "2.5"));
+    const ui::EntryCheck c = ui::check(typed(ui::Field::AlarmLimit, "0.85"));
     TEST_ASSERT_TRUE(c.valid);
-    TEST_ASSERT_EQUAL_FLOAT(2.5f, c.value);
+    TEST_ASSERT_EQUAL_FLOAT(0.85f, c.value);
 }
 
 static void test_value_out_of_range_is_an_error() {
-    const ui::EntryCheck c = ui::check(typed(ui::Field::Exponent, "5"));
+    const ui::EntryCheck c = ui::check(typed(ui::Field::AlarmLimit, "1.5"));
     TEST_ASSERT_FALSE(c.valid);
     TEST_ASSERT_TRUE(c.error);
-    TEST_ASSERT_EQUAL_STRING("Outside 1.0 \xE2\x80\x93 4.0", c.message);
+    TEST_ASSERT_EQUAL_STRING("Outside 0.50 \xE2\x80\x93 1.00", c.message);
 }
 
 static void test_too_many_decimals_is_an_error() {
-    const ui::EntryCheck c = ui::check(typed(ui::Field::Exponent, "2.55"));
+    const ui::EntryCheck c = ui::check(typed(ui::Field::AlarmLimit, "0.855"));
     TEST_ASSERT_FALSE(c.valid);
-    TEST_ASSERT_EQUAL_STRING("At most 1 decimal places", c.message);
+    TEST_ASSERT_EQUAL_STRING("At most 2 decimal places", c.message);
 }
 
 static void test_trailing_point_is_not_yet_an_error() {
     // "0." on the way to "0.5" should not flash red.
-    const ui::EntryCheck c = ui::check(typed(ui::Field::Exponent, "0."));
+    const ui::EntryCheck c = ui::check(typed(ui::Field::AlarmLimit, "0."));
     TEST_ASSERT_FALSE(c.valid);
     TEST_ASSERT_FALSE(c.error);
 }
@@ -136,15 +129,14 @@ static void test_menu_has_six_tiles_that_open_pages() {
 static void test_measurement_tiles_show_current_values() {
     ui::Snapshot s;
     s.settings.interval_s = 20;
-    s.settings.exponent = 2.0f;
     s.settings.theta_mv = 0.1f;
     ui::Tile t[ui::kMaxTiles];
-    TEST_ASSERT_EQUAL(3, ui::tiles_for(ui::Page::Measurement, s, t));
+    // No correction exponent tile: there is no correction (ADR-0016).
+    TEST_ASSERT_EQUAL(2, ui::tiles_for(ui::Page::Measurement, s, t));
     TEST_ASSERT_EQUAL_STRING("20 s", t[0].value);
-    TEST_ASSERT_EQUAL_STRING("n 2.0", t[1].value);
-    TEST_ASSERT_EQUAL_STRING("0.10 mV", t[2].value);
+    TEST_ASSERT_EQUAL_STRING("0.10 mV", t[1].value);
     TEST_ASSERT_EQUAL(ui::TileTarget::Kind::OpenEntry, t[1].target.kind);
-    TEST_ASSERT_EQUAL(ui::Field::Exponent, t[1].target.field);
+    TEST_ASSERT_EQUAL(ui::Field::Theta, t[1].target.field);
 }
 
 static void test_operating_current_is_read_only() {
@@ -168,7 +160,6 @@ static void test_impedance_fault_reports_measured_value() {
 
 int main() {
     UNITY_BEGIN();
-    RUN_TEST(test_exponent_bounds_match_correction);
     RUN_TEST(test_bounds_are_inclusive);
     RUN_TEST(test_typing_builds_the_number);
     RUN_TEST(test_leading_zero_is_replaced);

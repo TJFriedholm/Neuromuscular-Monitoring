@@ -28,10 +28,8 @@ class MonitorPage {
 
   private:
     lv_obj_t* ratio_card_ = nullptr;
-    lv_obj_t* peripheral_ = nullptr;
+    lv_obj_t* ratio_ = nullptr;
     lv_obj_t* chip_ = nullptr;
-    lv_obj_t* facial_row_ = nullptr;
-    lv_obj_t* facial_ = nullptr;
     lv_obj_t* ratio_note_ = nullptr;
     lv_obj_t* count_ = nullptr;
     lv_obj_t* fills_[tof::kTwitchCount] = {};

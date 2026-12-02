@@ -27,12 +27,12 @@ if(ESP_PLATFORM)
     idf_component_register(
         SRCS ${NMT_UI_MODEL_SRCS} ${NMT_UI_VIEW_SRCS} ${NMT_UI_FONTS}
         INCLUDE_DIRS "include"
-        REQUIRES tof correction safety lvgl__lvgl
+        REQUIRES tof safety lvgl__lvgl
     )
 else()
     add_library(nmt_ui_model STATIC ${NMT_UI_MODEL_SRCS})
     target_include_directories(nmt_ui_model PUBLIC include)
-    target_link_libraries(nmt_ui_model PUBLIC nmt_tof nmt_correction nmt_safety)
+    target_link_libraries(nmt_ui_model PUBLIC nmt_tof nmt_safety)
     target_compile_features(nmt_ui_model PUBLIC cxx_std_17)
 
     # The view needs LVGL, which only the simulator provides. Host unit tests

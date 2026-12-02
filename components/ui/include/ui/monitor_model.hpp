@@ -10,7 +10,6 @@
 #ifndef NMT_UI_MONITOR_MODEL_HPP
 #define NMT_UI_MONITOR_MODEL_HPP
 
-#include "correction/correction.hpp"
 #include "safety/tof_state_machine.hpp"
 #include "tof/tof_compute.hpp"
 
@@ -30,7 +29,6 @@ struct MonitorInput {
     bool has_measurement = false;
     float amps_mv[tof::kTwitchCount] = {};
     tof::Result tof{};
-    correction::Result correction{};
 
     float alarm_limit = 0.90f;
     // Seconds until the next Train-of-Four; shown in Ready and Display.
@@ -59,17 +57,15 @@ struct MonitorView {
     // int, so GCC can prove "Next %d s" never truncates.
     char next[20];
 
-    // Peripheral-Equivalent TOF Ratio, the primary number on the screen.
-    char peripheral[8];
+    // Facial TOF Ratio, the primary number on the screen. Shown as measured:
+    // there is no peripheral-equivalent correction (ADR-0016).
+    char ratio[8];
     Tone ratio_tone;
     bool show_chip;
     char chip[20];
 
-    // Facial TOF Ratio. The exponent it was raised to is shown in Settings,
-    // not here (ADR-0009). When there is no facial ratio, ratio_note explains
-    // why instead.
-    bool show_facial;
-    char facial[8];
+    // The line under the ratio: that no peripheral equivalent is available,
+    // or why there is no ratio at all.
     char ratio_note[40];
 
     char count[4];

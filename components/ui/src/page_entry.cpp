@@ -2,7 +2,6 @@
 
 #include <cstdio>
 
-#include "correction/correction.hpp"
 #include "pages.hpp"
 #include "widgets.hpp"
 
@@ -110,13 +109,7 @@ void EntryPage::show(const Snapshot& s, const Entry& e) {
 
     // Warnings for the settings whose values are not yet sourced.
     char help[96] = "";
-    if (e.field == Field::Exponent) {
-        const float n = c.valid ? c.value : current;
-        const float lim = s.settings.alarm_limit;
-        std::snprintf(help, sizeof help, "Needs facial %.3f to show %.2f. No validated default yet.",
-                      static_cast<double>(correction::facial_needed_for(lim, n)),
-                      static_cast<double>(lim));
-    } else if (e.field == Field::Theta) {
+    if (e.field == Field::Theta) {
         std::snprintf(help, sizeof help, "Provisional until bench values exist.");
     }
     set_text(help_, help);

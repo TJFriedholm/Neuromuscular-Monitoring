@@ -1,8 +1,8 @@
 // A stand-in for the device, for the desktop simulator and the firmware's
 // demo build. Nothing here touches hardware or stimulates anyone.
 //
-// Drives the real safety::TofStateMachine, calib::run, tof::compute and
-// correction::apply with synthetic CMAP data from hal_mock, on a simulated
+// Drives the real safety::TofStateMachine, calib::run and tof::compute with
+// synthetic CMAP data from hal_mock, on a simulated
 // clock. What the screen shows is therefore what the core logic decides, not
 // values made up for the picture.
 
@@ -81,7 +81,6 @@ class SimDevice : public ui::Controller {
     bool has_measurement_ = false;
     float amps_mv_[tof::kTwitchCount] = {};
     tof::Result tof_{};
-    correction::Result correction_{};
 
     // Recent stimuli, for drawing the EMG strip.
     struct Pulse {

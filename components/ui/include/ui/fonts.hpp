@@ -19,7 +19,7 @@ LV_FONT_DECLARE(plex_mono_32)
 LV_FONT_DECLARE(plex_sans_46_medium)
 LV_FONT_DECLARE(plex_sans_46_semibold)
 LV_FONT_DECLARE(plex_mono_46_medium)
-// Tier 1: Peripheral-Equivalent TOF Ratio, TOF Count, fault title (>= 77 px).
+// Tier 1: Facial TOF Ratio, TOF Count, fault title (>= 77 px).
 LV_FONT_DECLARE(plex_sans_77_bold)
 // Number displays. Digits and number punctuation only.
 LV_FONT_DECLARE(plex_mono_120_semibold)

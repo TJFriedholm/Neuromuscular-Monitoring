@@ -4,17 +4,13 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "correction/correction.hpp"
-
 namespace ui {
 namespace {
 
-// Bounds from the UI mockup. The exponent's come from correction.hpp so the two
-// cannot drift; pulse width is §5.1 (200-300 µs). θ's range is provisional
-// until bench values exist.
+// Bounds from the UI mockup; pulse width is §5.1 (200-300 µs). θ's range is
+// provisional until bench values exist. Order matches enum Field.
 constexpr FieldSpec kSpecs[] = {
     {"Repeat interval", "s", 10.0f, 60.0f, 0},
-    {"Correction exponent", "", correction::kExponentMin, correction::kExponentMax, 1},
     {"Detection threshold \xCE\xB8", "mV", 0.02f, 0.60f, 2},  // θ
     {"Pulse width", "\xC2\xB5s", 200.0f, 300.0f, 0},          // µs
     {"Ratio alarm limit", "", 0.50f, 1.00f, 2},
@@ -48,7 +44,6 @@ const char* name(Volume v) {
 float value_of(const Settings& s, Field f) {
     switch (f) {
         case Field::Interval: return static_cast<float>(s.interval_s);
-        case Field::Exponent: return s.exponent;
         case Field::Theta: return s.theta_mv;
         case Field::PulseWidth: return static_cast<float>(s.pulse_us);
         case Field::AlarmLimit: return s.alarm_limit;

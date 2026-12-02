@@ -13,10 +13,9 @@ namespace ui {
 
 enum class Field {
     Interval,    // time between Trains-of-Four, s
-    Exponent,    // correction exponent (ADR-0006)
     Theta,       // detection threshold θ, mV
     PulseWidth,  // µs
-    AlarmLimit,  // Peripheral-Equivalent TOF Ratio alarm limit
+    AlarmLimit,  // Facial TOF Ratio alarm limit (ADR-0016)
     Brightness,  // %
 };
 
@@ -37,12 +36,10 @@ enum class Volume { Low, Medium, High };
 inline constexpr int kVolumeCount = 3;
 const char* name(Volume v);
 
-// Current values. No clinical default lives here: the correction exponent and
-// θ are outstanding (ADR-0006, bench data), so they start unset (0) and the
-// device must supply them.
+// Current values. No clinical default lives here: θ is outstanding (bench
+// data), so it starts unset (0) and the device must supply it.
 struct Settings {
     int interval_s = 0;
-    float exponent = 0.0f;
     float theta_mv = 0.0f;
     int pulse_us = 0;
     float alarm_limit = 0.0f;
@@ -71,7 +68,7 @@ struct EntryCheck {
     bool valid;       // Enter may be pressed
     float value;      // meaningful when valid
     bool error;       // message is a complaint, not the allowed range
-    char message[40]; // "Allowed 1.0 – 4.0", "Outside 1.0 – 4.0", ...
+    char message[40]; // "Allowed 0.50 – 1.00", "Outside 0.50 – 1.00", ...
 };
 
 EntryCheck check(const Entry& e);

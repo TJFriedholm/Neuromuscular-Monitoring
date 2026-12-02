@@ -1,6 +1,7 @@
 #include "ui/monitor_model.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 namespace ui {
@@ -75,12 +76,10 @@ void present_state(const MonitorInput& in, MonitorView& v) {
 }
 
 void present_ratio(const MonitorInput& in, MonitorView& v) {
-    put(v.peripheral, kNoValue);
+    put(v.ratio, kNoValue);
     v.ratio_tone = Tone::Faint;
     v.show_chip = false;
     put(v.chip, "");
-    v.show_facial = false;
-    put(v.facial, "");
     put(v.ratio_note, "No measurement yet");
 
     if (!in.has_measurement) {
@@ -96,38 +95,25 @@ void present_ratio(const MonitorInput& in, MonitorView& v) {
         return;
     }
 
-    v.show_facial = true;
-    std::snprintf(v.facial, sizeof v.facial, "%.2f", static_cast<double>(in.tof.ratio));
+    // The measured Facial TOF Ratio, unclamped (ADR-0004). No peripheral
+    // equivalent exists in this build, and the screen says so (ADR-0016).
+    const float r = in.tof.ratio;
+    std::snprintf(v.ratio, sizeof v.ratio, "%.2f", static_cast<double>(r));
+    put(v.ratio_note, "No peripheral equivalent");
 
-    switch (in.correction.status) {
-        case correction::Status::Ok: {
-            const float p = in.correction.peripheral_ratio;
-            std::snprintf(v.peripheral, sizeof v.peripheral, "%.2f", static_cast<double>(p));
-            if (p >= in.alarm_limit) {
-                v.ratio_tone = Tone::Good;
-                std::snprintf(v.chip, sizeof v.chip, "%.2f reached",
-                              static_cast<double>(in.alarm_limit));
-            } else {
-                v.ratio_tone = Tone::Caution;
-                std::snprintf(v.chip, sizeof v.chip, "Below %.2f",
-                              static_cast<double>(in.alarm_limit));
-            }
-            break;
-        }
-        case correction::Status::AnomalousInput:
-            // T4 > T1. No peripheral equivalent is produced (see correction.hpp).
-            v.ratio_tone = Tone::Caution;
-            put(v.chip, "Suspect");
-            break;
-        case correction::Status::NotConfigured:
-        case correction::Status::InvalidExponent:
-            v.ratio_tone = Tone::Caution;
-            put(v.chip, "No exponent");
-            break;
-        case correction::Status::InvalidInput:
-            v.ratio_tone = Tone::Caution;
-            put(v.chip, "Suspect");
-            break;
+    // T4 > T1 is not recovery: it points to facilitation or noise. Shown, but
+    // never as "reached".
+    if (!std::isfinite(r) || r < 0.0f || r > 1.0f) {
+        v.ratio_tone = Tone::Caution;
+        put(v.chip, "Suspect");
+        return;
+    }
+    if (r >= in.alarm_limit) {
+        v.ratio_tone = Tone::Good;
+        std::snprintf(v.chip, sizeof v.chip, "%.2f reached", static_cast<double>(in.alarm_limit));
+    } else {
+        v.ratio_tone = Tone::Caution;
+        std::snprintf(v.chip, sizeof v.chip, "Below %.2f", static_cast<double>(in.alarm_limit));
     }
 }
 

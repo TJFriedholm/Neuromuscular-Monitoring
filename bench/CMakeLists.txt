@@ -5,7 +5,7 @@
 #   idf.py -C bench -p /dev/cu.usbmodem<...> flash monitor
 #
 # A serial command line for exercising each driver on its own (type `help`).
-# It has no display, no clinical UI and no TOF/correction logic, so it cannot
+# It has no display, no clinical UI and no TOF logic, so it cannot
 # show a clinical number.
 #
 # Two builds:

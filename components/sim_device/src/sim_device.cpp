@@ -4,7 +4,6 @@
 #include <cstdio>
 
 #include "calib/calib.hpp"
-#include "correction/correction.hpp"
 #include "hal/impedance.hpp"
 #include "tof/tof_compute.hpp"
 
@@ -16,13 +15,11 @@ using safety::State;
 
 // ---- Simulator-only values. None of these is a clinical default. ----------
 
-// Starting settings. The correction exponent is ILLUSTRATIVE ONLY: the device
-// default and its citation are outstanding (ADR-0006); 2.0 matches the mockup.
-// θ is provisional until bench values exist. All can be changed in the Menu.
+// Starting settings. θ is provisional until bench values exist. All can be
+// changed in the Menu.
 ui::Settings initial_settings() {
     ui::Settings s;
     s.interval_s = 10;
-    s.exponent = 2.0f;
     s.theta_mv = 0.10f;
     s.pulse_us = 250;
     s.alarm_limit = 0.90f;
@@ -138,7 +135,6 @@ void SimDevice::set(ui::Field f, float value) {
     }
     switch (f) {
         case ui::Field::Interval: settings_.interval_s = static_cast<int>(std::lround(value)); break;
-        case ui::Field::Exponent: settings_.exponent = value; break;
         case ui::Field::Theta: settings_.theta_mv = value; break;
         case ui::Field::PulseWidth: settings_.pulse_us = static_cast<int>(std::lround(value)); break;
         case ui::Field::AlarmLimit: settings_.alarm_limit = value; break;
@@ -266,9 +262,6 @@ void SimDevice::tick(std::uint32_t now_ms) {
                 amps_mv_[i] = train_mv_[i];
             }
             tof_ = tof::compute(amps_mv_, settings_.theta_mv);
-            correction_ = tof_.ratio_valid
-                              ? correction::apply(tof_.ratio, settings_.exponent)
-                              : correction::Result{correction::Status::InvalidInput, NAN};
             has_measurement_ = true;
             sm_.handle(Event::ComputeDone);
             break;
@@ -291,7 +284,6 @@ ui::Snapshot SimDevice::snapshot() const {
         in.amps_mv[i] = amps_mv_[i];
     }
     in.tof = tof_;
-    in.correction = correction_;
     in.alarm_limit = settings_.alarm_limit;
     const std::int32_t wait = static_cast<std::int32_t>(next_train_ms_ - now_ms_);
     in.next_in_s = wait > 0 ? (wait + 999) / 1000 : 0;
