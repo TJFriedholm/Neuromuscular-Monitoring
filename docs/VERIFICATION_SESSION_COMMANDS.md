@@ -101,6 +101,19 @@ host saving. It is read-only and never opens serial. Require `$loggerExit -eq 0`
 as well; its offline checker cannot reconstruct a missing process exit code.
 Neither command evaluates formal amplitude acceptance or proves reference quality.
 
+**Plan analysis (added 2026-12-03).** After the checks pass, apply Table 2's
+Test 14 rule to the saved export: raw window peak-to-peak, error against the
+reference, every window and ē ± 3.743·s within ±5 %. The team accepted the
+plan's method as written, including a likely FAIL at 1 mVpp (the ≈12 µV rms
+noise floor alone predicts about +6 % mean error):
+
+```sh
+python3 -I tools/analyze_test14.py <logger output>/test14-export.csv --out <logger output>/analysis
+```
+
+Exit 0 is PASS, 1 FAIL, 2 not analysable (failed, cancelled or rejected export).
+`analysis/report.txt` and `results.json` are the Test 14 result record.
+
 For exit **2**, keep the saved failed/cancelled dataset and inspect `result.json`;
 it is not a completed Test 14. For exceptions/nonzero/incomplete transfer, keep
 all raw/partial files. If RAM is retained, cleanup can finish, and the firmware
