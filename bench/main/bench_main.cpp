@@ -35,11 +35,14 @@
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
 #include "esp_console.h"
-#include "esp_ldo_regulator.h"
 #include "esp_system.h"
+#include "esp_app_desc.h"
+#include "esp_mac.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "hal/stimulator.hpp"
+#include "nmt_board/controls.hpp"
 #include "shield/ad5241.hpp"
 #include "shield/ad5241_regs.hpp"
 #include "shield/ads122c04.hpp"
@@ -50,6 +53,8 @@
 #if NMT_BENCH_STIM
 #include "shield/pulse_generator.hpp"
 #include "shield/shield_stimulator.hpp"
+#include "nmt_bench_diag/stimulation.hpp"
+#include "nmt_bench_calibration.hpp"
 #endif
 
 using namespace shield;
@@ -69,6 +74,8 @@ bool g_adc_ready = false;
 #if NMT_BENCH_STIM
 PulseGenerator* g_pulse = nullptr;
 ShieldStimulator* g_stim = nullptr;
+// Application-level cleanup latch; no console clear_fault can clear this.
+bool g_bench_cleanup_failed = false;
 #endif
 
 // ---- Helpers ----------------------------------------------------------------
@@ -101,31 +108,6 @@ const char* reset_reason_name(esp_reset_reason_t r) {
         case ESP_RST_USB: return "USB";
         default: return "other";
     }
-}
-
-esp_ldo_channel_handle_t g_io_ldo = nullptr;
-
-// Powers the GPIO39-48 bank, which holds STIM_PULSE and STIM_OUTPUT_ENABLE
-// (board.hpp, kStimIoLdoChannel). Called after both pins are set to drive
-// low, so they come up low.
-esp_err_t power_stim_io_bank() {
-    esp_ldo_channel_config_t c{};
-    c.chan_id = kStimIoLdoChannel;
-    c.voltage_mv = kStimIoLdoMv;
-    return esp_ldo_acquire_channel(&c, &g_io_ldo);
-}
-
-// Drives a pin low as an output: level first, then direction, so it never
-// goes high even briefly.
-void hold_low(int gpio) {
-    const auto pin = static_cast<gpio_num_t>(gpio);
-    gpio_set_level(pin, 0);
-    gpio_config_t gc{};
-    gc.pin_bit_mask = 1ULL << gpio;
-    gc.mode = GPIO_MODE_OUTPUT;
-    gc.pull_down_en = GPIO_PULLDOWN_ENABLE;
-    ESP_ERROR_CHECK(gpio_config(&gc));
-    gpio_set_level(pin, 0);
 }
 
 i2c_master_bus_handle_t new_bus(int port, int sda, int scl, bool internal_pullups) {
@@ -244,13 +226,15 @@ bool adc_ready() {
 }
 
 // Stops EMG sampling for commands that reconfigure the ADC; returns whether it
-// was running so the caller can restart it.
-bool pause_emg() {
+// was live so the caller can restart it. -1 means ownership cleanup failed;
+// callers must abort before touching the ADC, including after a stale fault.
+int pause_emg() {
     const bool was = g_emg->running();
-    if (was) {
-        g_emg->stop();
+    if (!g_emg->stop()) {
+        std::printf("EMG cleanup failed; ADC command withheld; retry emg_stop\n");
+        return -1;
     }
-    return was;
+    return was ? 1 : 0;
 }
 
 void resume_emg(bool was) {
@@ -267,6 +251,8 @@ const char* emg_start_error_text(EmgStartError e) {
         case EmgStartError::AvddOutOfRange: return "AVDD (ISO_5V) out of 4.5-5.5 V";
         case EmgStartError::ConfigFailed: return "configure/readback or START failed";
         case EmgStartError::NoResources: return "could not create task or timer";
+        case EmgStartError::FreshTimeout: return "no fresh EMG conversion within 20 ms";
+        case EmgStartError::CleanupRequired: return "previous acquisition still owns resources; retry emg_stop";
     }
     return "?";
 }
@@ -275,7 +261,7 @@ bool output_enabled() {
 #if NMT_BENCH_STIM
     return g_stim->output_enabled();
 #else
-    return false;  // held low by hold_low(); nothing in this build raises it
+    return false;  // held low by shared board initialization
 #endif
 }
 
@@ -300,6 +286,11 @@ int cmd_scan(int argc, char** argv) {
 int cmd_adc_reset(int, char**) {
     if (g_emg->running()) {
         std::printf("stop EMG first (`emg_stop`)\n");
+        return 1;
+    }
+    // A faulted/stale worker is not live, but may still own the ADC.
+    if (!g_emg->stop()) {
+        std::printf("EMG cleanup incomplete; ADC reset withheld\n");
         return 1;
     }
     g_adc_ready = false;
@@ -335,7 +326,8 @@ int cmd_adc_inputs(int, char**) {
     if (!adc_ready()) {
         return 1;
     }
-    const bool was = pause_emg();
+    const int was = pause_emg();
+    if (was < 0) return 1;
     std::int32_t code = 0;
     esp_err_t err = g_adc->read_single(Mux::AvddMonitor, Vref::Internal2048, &code);
     if (err != ESP_OK) {
@@ -379,7 +371,8 @@ int cmd_stim_out_dc(int, char**) {
     if (!adc_ready()) {
         return 1;
     }
-    const bool was = pause_emg();
+    const int was = pause_emg();
+    if (was < 0) return 1;
     std::int32_t code = 0;
     const esp_err_t err =
         g_adc->read_single(single_ended(kImpedanceAdcInput), Vref::Internal2048, &code);
@@ -421,7 +414,18 @@ int cmd_emg_start(int, char**) {
 }
 
 int cmd_emg_stop(int, char**) {
-    g_emg->stop();
+    if (!g_emg->stop()) {
+        std::printf("EMG stop failed: cleanup incomplete; restart blocked; retry emg_stop\n");
+        return 1;
+    }
+    std::printf("EMG stopped; worker released and ADC POWERDOWN confirmed\n");
+#if NMT_EMG_TIMING
+    char hash[65]{};const auto* desc=esp_app_get_description();
+    for(unsigned i=0;i<32;++i)std::snprintf(hash+i*2,3,"%02x",desc->app_elf_sha256[i]);
+    if(!g_emg->export_timing(stdout,hash,"bench_no_stim")){
+        std::printf("Timing report unavailable or output failed\n");return 1;
+    }
+#endif
     return 0;
 }
 
@@ -542,6 +546,10 @@ bool parse_code_and_width(int argc, char** argv, std::uint8_t* code, std::uint32
 }
 
 bool stimulator_ready() {
+    if (g_bench_cleanup_failed) {
+        std::printf("bench cleanup FAILED; no further stimulation this boot; save evidence and review hardware\n");
+        return false;
+    }
     if (g_stim->faulted()) {
         std::printf("stimulator is FAULTED (see `status`); `clear_fault` after fixing the cause\n");
         return false;
@@ -555,10 +563,10 @@ int cmd_pulse(int argc, char** argv) {
     if (!parse_code_and_width(argc, argv, &code, &width) || !stimulator_ready()) {
         return 1;
     }
-    bool ok = g_stim->set_amplitude_code(code) && g_stim->enable_output(true);
     const std::uint32_t at = g_emg->sample_count();
-    ok = ok && g_stim->fire_pulse(width);
-    g_stim->enable_output(false);
+    const auto result = bench_diag::sequence(*g_stim, 1, code, width, [] {});
+    if (!result.cleanup) g_bench_cleanup_failed = true;
+    const bool ok = result.ok;
     std::printf("%s: pot %u, %" PRIu32 " us, at EMG sample %" PRIu32 "\n", ok ? "fired" : "FAILED",
                 code, width, at);
     return ok ? 0 : 1;
@@ -570,30 +578,17 @@ int cmd_train(int argc, char** argv) {
     if (!parse_code_and_width(argc, argv, &code, &width) || !stimulator_ready()) {
         return 1;
     }
-    std::uint32_t at[4] = {};
-    int fired = 0;
-    if (g_stim->set_amplitude_code(code) && g_stim->enable_output(true)) {
-        TickType_t wake = xTaskGetTickCount();
-        for (int k = 0; k < 4; ++k) {
-            if (k > 0) {
-                vTaskDelayUntil(&wake, pdMS_TO_TICKS(500));
-            }
-            at[k] = g_emg->sample_count();
-            if (!g_stim->fire_pulse(width)) {
-                break;
-            }
-            ++fired;
-        }
-    }
-    g_stim->enable_output(false);
+    TickType_t wake = xTaskGetTickCount();
+    const auto result = bench_diag::sequence(*g_stim, 4, code, width, [&] {
+        vTaskDelayUntil(&wake, pdMS_TO_TICKS(500));
+    });
+    if (!result.cleanup) g_bench_cleanup_failed = true;
+    const int fired = static_cast<int>(result.fired);
     std::printf("%d of 4 pulses fired (pot %u, %" PRIu32 " us)\n", fired, code, width);
-    for (int k = 0; k < fired; ++k) {
-        std::printf("  T%d at EMG sample %" PRIu32 "\n", k + 1, at[k]);
-    }
     if (g_emg->running()) {
         std::printf("`emg_dump 4000` to capture the train\n");
     }
-    return fired == 4 ? 0 : 1;
+    return result.ok ? 0 : 1;
 }
 
 // One single-shot conversion of IMP_SENSE, optionally with a pulse fired
@@ -620,7 +615,10 @@ esp_err_t imp_conversion(bool with_pulse, std::uint32_t width, std::int32_t* cod
         err = ESP_FAIL;
     }
     if (with_pulse) {
-        g_stim->enable_output(false);
+        if (!g_stim->enable_output(false)) {
+            g_bench_cleanup_failed = true;
+            err = ESP_FAIL;
+        }
     }
     if (err != ESP_OK) {
         return err;
@@ -646,7 +644,8 @@ int cmd_imp(int argc, char** argv) {
     if (!adc_ready() || !parse_code_and_width(argc, argv, &code, &width) || !stimulator_ready()) {
         return 1;
     }
-    const bool was = pause_emg();
+    // Impedance must not steal a running/faulted acquisition's ADC ownership.
+    if (g_emg->running() || !g_emg->stop()) return 1;
     std::int32_t base = 0;
     std::int32_t pulsed = 0;
     esp_err_t err = imp_conversion(false, width, &base);
@@ -655,8 +654,10 @@ int cmd_imp(int argc, char** argv) {
     } else if (err == ESP_OK) {
         err = ESP_FAIL;
     }
-    g_stim->enable_output(false);
-    resume_emg(was);
+    const bool cleanup = g_stim->enable_output(false);
+    const bool powerdown = g_adc->powerdown() == ESP_OK;
+    if (!cleanup || !powerdown) { g_bench_cleanup_failed = true; err = ESP_FAIL; }
+    if (is_clipped(base) || is_clipped(pulsed)) err = ESP_FAIL;
     if (err != ESP_OK) {
         std::printf("impedance read failed: %s\n", esp_err_to_name(err));
         return 1;
@@ -674,6 +675,103 @@ int cmd_imp(int argc, char** argv) {
     std::printf("  (an average over the conversion, not the pulse voltage: log it against the\n"
                 "   load resistor to build the ADR-0014 table)\n");
     return 0;
+}
+
+// Machine-readable bounded workflow. No automatic startup, acquisition,
+// repetition or fault clearing. Host never retries a transmitted run.
+std::uint32_t g_last_run = 0;
+
+void bench_mac(char* out) {
+    std::uint8_t mac[6]{};
+    if (esp_efuse_mac_get_default(mac) != ESP_OK) { out[0] = '\0'; return; }
+    for (int k = 0; k < 6; ++k) std::sprintf(out + 2*k, "%02x", mac[k]);
+}
+
+int cmd_bench_identity(int argc, char** argv) {
+    long challenge = 0;
+    if (argc != 2 || !parse_long(argv[1], 1, 2147483647, &challenge)) return 1;
+    char mac[13]{}; bench_mac(mac);
+    char elf[65]{};
+    const auto* app = esp_app_get_description();
+    for (int k = 0; k < 32; ++k) std::sprintf(elf + 2*k, "%02x", app->app_elf_sha256[k]);
+    std::printf("BENCH_ID {\"schema\":1,\"challenge\":%ld,\"elf\":\"%s\",\"board_id\":\"%s\","
+                "\"mode\":\"STIM_BENCH\",\"calibration_sha256\":\"%s\","
+                "\"code_cap\":%u,\"fault\":%s,\"output_enabled\":%s,\"emg_running\":%s}\n",
+                challenge, elf, mac, bench_cal::sha256, kBenchMaxPulseCode,
+                (g_bench_cleanup_failed || g_stim->faulted()) ? "true" : "false",
+                g_stim->output_enabled() ? "true" : "false", g_emg->running() ? "true" : "false");
+    return 0;
+}
+
+int cmd_bench_run(int argc, char** argv) {
+    long run = 0, width = 0;
+    if (argc != 7 || !parse_long(argv[1], 1, 2147483647, &run) ||
+        !parse_long(argv[6], 200, 300, &width)) return 1;
+    bool ok = false, cleanup = true;
+    unsigned fired = 0;
+    std::int32_t base = 0, pulsed = 0;
+    const bool raw = std::strcmp(argv[2], "raw_imp") == 0;
+    const bool train = std::strcmp(argv[2], "train") == 0;
+    const bool pulse = std::strcmp(argv[2], "pulse") == 0;
+    std::uint8_t code = 0;
+    long raw_code = 0;
+    char mac[13]{}; bench_mac(mac);
+    bool target = false;
+    // argv[3] is the calibration/load context: exactly the imported load ID for
+    // mA requests, or "raw" for code-only characterization.
+    if (std::strcmp(argv[4], "code") == 0) {
+        target = std::strcmp(argv[3], "raw") == 0 &&
+                 parse_long(argv[5], 0, kBenchMaxPulseCode, &raw_code);
+        code = static_cast<std::uint8_t>(raw_code);
+    } else if (std::strcmp(argv[4], "ma") == 0) {
+        char* end = nullptr;
+        errno = 0;
+        const float ma = std::strtof(argv[5], &end);
+        target = errno == 0 && end != argv[5] && *end == '\0' && !raw &&
+                 std::strcmp(mac, bench_cal::board_id) == 0 &&
+                 std::strcmp(argv[3], bench_cal::load_id) == 0 &&
+                 bench_diag::calibrated_code(bench_cal::table(), ma, width,
+                                             bench_cal::width_us, &code);
+    }
+    const auto start = esp_timer_get_time();
+    if (static_cast<std::uint32_t>(run) > g_last_run) {
+        g_last_run = static_cast<std::uint32_t>(run); // consumed even on failure
+        if ((raw || train || pulse) && target && stimulator_ready() &&
+            !g_stim->output_enabled() && !g_emg->running()) {
+            cleanup = g_emg->stop();
+            if (cleanup && !raw) {
+                TickType_t wake = xTaskGetTickCount();
+                const auto result = bench_diag::sequence(*g_stim, train ? 4 : 1, code, width, [&] {
+                    vTaskDelayUntil(&wake, pdMS_TO_TICKS(500));
+                });
+                fired = result.fired; cleanup = result.cleanup; ok = result.ok;
+            } else if (cleanup && raw && adc_ready()) {
+                esp_err_t err = imp_conversion(false, width, &base);
+                if (err == ESP_OK && g_stim->set_amplitude_code(code)) {
+                    err = imp_conversion(true, width, &pulsed);
+                    // fire completed only if the conversion succeeded; failures
+                    // retain raw evidence, without claiming a known pulse count.
+                    fired = err == ESP_OK ? 1 : 0;
+                } else err = ESP_FAIL;
+                cleanup = g_stim->enable_output(false);
+                const bool down = g_adc->powerdown() == ESP_OK;
+                cleanup = cleanup && down && !g_bench_cleanup_failed;
+                ok = err == ESP_OK && cleanup && !is_clipped(base) && !is_clipped(pulsed);
+            }
+        }
+    }
+    if (!cleanup) g_bench_cleanup_failed = true;
+    std::printf("BENCH_RESULT {\"schema\":1,\"run\":%ld,\"ok\":%s,\"cleanup\":%s,"
+                "\"fired\":%u,\"code\":%u,\"width_us\":%ld,\"start_us\":%" PRId64 ","
+                "\"end_us\":%" PRId64 ",\"raw_imp\":%s,\"fired_known\":%s,\"base_code\":%" PRId32 ","
+                "\"pulsed_code\":%" PRId32 ",\"ohms\":null,"
+                "\"raw_requested_mux\":\"AIN2_AVSS\",\"raw_reference_nominal_v\":2.048,"
+                "\"raw_requested_nominal_sps\":2000,\"raw_requested_single_shot\":true,"
+                "\"ohms_blocker\":\"no_validated_pulse_average_transfer_calibration\"}\n",
+                run, ok ? "true" : "false", cleanup ? "true" : "false", fired, code,
+                width, start, esp_timer_get_time(), raw ? "true" : "false",
+                (raw && !ok) ? "false" : "true", base, pulsed);
+    return ok ? 0 : 1;
 }
 
 int cmd_clear_fault(int, char**) {
@@ -740,6 +838,9 @@ void register_commands() {
                      cmd_emg_dump);
     register_command("pot", "Read, or write and verify, the amplitude pot", "[code]", cmd_pot);
 #if NMT_BENCH_STIM
+    register_command("bench_identity", "Exact bench ELF/mode/calibration identity", "<challenge>", cmd_bench_identity);
+    register_command("bench_run", "One bounded operation; unique increasing run ID; no retries",
+                     "<id> <pulse|train|raw_imp> <load_id|raw> <ma|code> <value> <width_us>", cmd_bench_run);
     register_command("pulse", "One pulse: set pot, enable, fire, disable", "<code> <width_us>",
                      cmd_pulse);
     register_command("train", "Four pulses 500 ms apart, output enabled only for the train",
@@ -756,17 +857,22 @@ void register_commands() {
 }  // namespace
 
 extern "C" void app_main() {
-    // Claim the stimulator lines low before anything else can fail.
+    // No buses, drivers, automatic scans or commands if GPIO/VO4 setup fails.
+    const esp_err_t io_err = board_controls::initialize_inactive();
+    if (io_err != ESP_OK) {
+        std::printf("GPIO/VO4 initialization failed: %s; bench stopped\n",
+                    esp_err_to_name(io_err));
+        return;
+    }
 #if NMT_BENCH_STIM
     g_pulse = new PulseGenerator(kStimPulseGpio);
     const esp_err_t pulse_err = g_pulse->init();
-    hold_low(kStimOutputEnableGpio);  // ShieldStimulator::init takes it over below
-#else
-    hold_low(kStimPulseGpio);
-    hold_low(kStimOutputEnableGpio);
+    if (pulse_err != ESP_OK) {
+        std::printf("Pulse generator initialization failed: %s; bench stopped\n",
+                    esp_err_to_name(pulse_err));
+        return;
+    }
 #endif
-    // Only now power the pins' I/O bank, with both already set to drive low.
-    const esp_err_t io_err = power_stim_io_bank();
 
     // Two buses (ADR-0015). The bench does not link the BSP, so it creates the
     // board bus itself on the BSP's port and pins, for scanning only.
@@ -781,7 +887,15 @@ extern "C" void app_main() {
     g_adc = new Ads122c04(g_shield_bus, kAdcAddress, kI2cBringupHz);
     g_pot = new Ad5241(g_shield_bus, kPotAddress, kI2cBringupHz);
     const esp_err_t adc_err = g_adc->init();
+    if (adc_err != ESP_OK) {
+        std::printf("ADC device initialization failed: %s; bench stopped\n", esp_err_to_name(adc_err));
+        return;
+    }
     const esp_err_t pot_err = g_pot->init();
+    if (pot_err != ESP_OK) {
+        std::printf("Pot device initialization failed: %s; bench stopped\n", esp_err_to_name(pot_err));
+        return;
+    }
     g_emg = new ShieldEmg(*g_adc, g_shield_bus, kEmgMux, kFrontEndGain);
 
     std::printf("\n==============================================================\n");
@@ -813,6 +927,7 @@ extern "C" void app_main() {
     const esp_err_t stim_err = g_stim->init();
     std::printf("stimulator init: %s%s\n", esp_err_to_name(stim_err),
                 stim_err != ESP_OK ? " (stimulator faulted; check `scan`)" : "");
+    if (stim_err != ESP_OK) return;
 #endif
 
     std::printf("\n");

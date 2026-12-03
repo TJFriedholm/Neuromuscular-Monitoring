@@ -1,22 +1,12 @@
-# Drivers for the NME shield V1.0 (ADR-0010 to ADR-0014).
-#
-# On the device: everything. On the host: only the pure parts (register
-# encoding, scaling, the amplitude table), so they can be unit-tested.
-#
-# This component drives the stimulator. firmware/ (the demo build) excludes it
-# until the demo exemption from ADR-0006 is removed; bench/ uses it.
+# Pure shield definitions and amplitude-table math, shared with host tests.
+# Hardware acquisition lives in shield_acquisition; pulse/output control lives
+# in shield_stimulation. Including board.hpp must not pull either into an app.
 
 if(ESP_PLATFORM)
     idf_component_register(
         SRCS "src/amplitude_table.cpp"
-             "src/ads122c04.cpp"
-             "src/ad5241.cpp"
-             "src/pulse_generator.cpp"
-             "src/shield_stimulator.cpp"
-             "src/shield_emg.cpp"
         INCLUDE_DIRS "include"
-        REQUIRES nmt_hal esp_driver_i2c esp_driver_rmt esp_driver_gpio esp_driver_gptimer
-                 esp_timer
+        REQUIRES nmt_hal
     )
 else()
     add_library(nmt_shield STATIC src/amplitude_table.cpp)

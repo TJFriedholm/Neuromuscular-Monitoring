@@ -10,7 +10,16 @@ firmware/sdkconfig.old
 bench/sdkconfig
 bench/sdkconfig.old
 bench/build-stim/
+**/build-*/
+**/__pycache__/
+.cache/
+bench/managed_components/
 # Python environment for the Test 21 reference (tests/reference/requirements.txt)
 tests/reference/.venv/
 verification-results/
 tests/build-verification/
+# verification/: downloaded components (pinned by verification/dependencies.lock)
+# and the generated config, as for firmware/.
+verification/managed_components/
+verification/sdkconfig
+verification/sdkconfig.old

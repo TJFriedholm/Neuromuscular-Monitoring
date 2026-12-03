@@ -20,13 +20,23 @@
 cmake_minimum_required(VERSION 3.16)
 
 option(NMT_BENCH_STIM "Link the pulse generator and the stimulating commands" OFF)
+if(NMT_EMG_TIMING AND NMT_BENCH_STIM)
+    message(FATAL_ERROR "Timing comparison is NO-STIM only")
+endif()
 if(NMT_BENCH_STIM)
-    get_filename_component(_build_dir_name "${CMAKE_BINARY_DIR}" NAME)
-    if(NOT _build_dir_name STREQUAL "build-stim")
+    get_filename_component(_bench_stim_dir "${CMAKE_CURRENT_LIST_DIR}/build-stim" ABSOLUTE)
+    get_filename_component(_actual_build_dir "${CMAKE_BINARY_DIR}" ABSOLUTE)
+    if(NOT _actual_build_dir STREQUAL _bench_stim_dir)
         message(FATAL_ERROR
             "NMT_BENCH_STIM=ON must be built in bench/build-stim (idf.py -B bench/build-stim). "
             "Delete ${CMAKE_BINARY_DIR} and rebuild without -DNMT_BENCH_STIM=ON.")
     endif()
+    set(ENV{NMT_CMAKE_BENCH_STIM} "ON")
+    set(ENV{NMT_CMAKE_ALLOW_STIMULATION} "ON")
+else()
+    set(EXCLUDE_COMPONENTS shield_stimulation)
+    set(ENV{NMT_CMAKE_BENCH_STIM} "OFF")
+    set(ENV{NMT_CMAKE_ALLOW_STIMULATION} "OFF")
 endif()
 
 set(EXTRA_COMPONENT_DIRS ${CMAKE_CURRENT_LIST_DIR}/../components)
@@ -35,3 +45,23 @@ set(COMPONENTS main)
 
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(nmt_bench)
+if(NMT_BENCH_STIM)
+    set(NMT_CURRENT_CALIBRATION "" CACHE FILEPATH "Measured current observations; empty disables mA requests")
+    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/generated")
+    # Validate from original observations on EVERY configure. Never trust an
+    # unchecked hand-written firmware table, nor reuse another app's table.
+    execute_process(COMMAND "${PYTHON}" "${CMAKE_CURRENT_LIST_DIR}/../tools/bench_evidence.py"
+        compile-calibration --input "${NMT_CURRENT_CALIBRATION}"
+        --output "${CMAKE_BINARY_DIR}/generated/nmt_bench_calibration.hpp"
+        RESULT_VARIABLE _cal_result)
+    if(NOT _cal_result EQUAL 0)
+        message(FATAL_ERROR "Measured current calibration rejected")
+    endif()
+    if(NMT_CURRENT_CALIBRATION)
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${NMT_CURRENT_CALIBRATION}")
+    endif()
+endif()
+if(NOT NMT_BENCH_STIM)
+    include(${CMAKE_CURRENT_LIST_DIR}/../cmake/nmt_build_guards.cmake)
+    nmt_assert_no_stimulation()
+endif()

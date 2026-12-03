@@ -13,14 +13,6 @@ namespace {
 
 const lv_color_t kHelpColor = lv_color_hex(0x8A5A00);
 
-lv_obj_t* key(lv_obj_t* parent) {
-    lv_obj_t* k = button(parent, kTouchMin);
-    lv_obj_set_style_text_font(k, &plex_mono_46_medium, 0);
-    lv_obj_set_style_text_color(k, color::kText, 0);
-    lv_obj_set_style_text_letter_space(k, 0, 0);
-    return k;
-}
-
 }  // namespace
 
 void EntryPage::create(lv_obj_t* body, App& app) {
@@ -61,22 +53,19 @@ void EntryPage::create(lv_obj_t* body, App& app) {
     lv_obj_set_style_pad_row(pad, kTouchGap, 0);
 
     // Same order as the mockup: 789⌫ / 456. / 1230
-    const char kLayout[] = "789<456.1230";
-    for (const char c : kLayout) {
+    const char* kLayout = kNumericKeys;
+    for (const char* at = kLayout; *at; ++at) {
+        const char c = *at;
         if (c == '\0') {
             break;
         }
-        lv_obj_t* k = key(pad);
+        lv_obj_t* k = keypad_key(pad, c);
         if (c == '<') {
-            icon(k, Icon::Delete, color::kSoft, 44);
             on_click(k, [&app] { press_delete(app.entry()); });
         } else if (c == '.') {
-            lv_label_set_text(lv_label_create(k), ".");
             on_click(k, [&app] { press_point(app.entry()); });
             point_key_ = k;
         } else {
-            char text[2] = {c, '\0'};
-            lv_label_set_text(lv_label_create(k), text);
             on_click(k, [c, &app] { press_digit(app.entry(), c); });
         }
     }

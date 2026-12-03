@@ -24,6 +24,11 @@ enum class Status {
     NoPlateau,
     // Electrode impedance was outside the clinically acceptable window.
     BadImpedance,
+    // A plateau exists, but the full supramaximal margin exceeds i_max.
+    // Failure, never a request to clamp or deliver i_max.
+    TargetOutOfRange,
+    // Invalid configuration, baseline or measured response; no usable result.
+    InvalidInput,
 };
 
 struct Config {
@@ -65,7 +70,10 @@ struct Result {
 // millivolts, baseline already removed. ctx is passed through untouched.
 using MeasureFn = float (*)(float current_ma, void* ctx);
 
-// baseline_samples/n may be null/0, in which case baseline_mv is 0.
+// baseline_samples/n may be nullptr/0, in which case baseline_mv is 0.
+// Nonzero n requires finite samples. Invalid configuration/response fails with
+// InvalidInput; an unachievable margin fails with TargetOutOfRange and zero
+// operating current. Callers must route every failure to their fault path.
 Result run(const Config& cfg,
            float impedance_ohm,
            const float* baseline_samples,

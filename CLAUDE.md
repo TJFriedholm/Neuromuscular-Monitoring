@@ -1,5 +1,38 @@
 # NMT Device Firmware
 
+## Integrated workspace (2026-11-25)
+
+This is the integrated copy. Read `README_INTEGRATION.md` and ADR-0017 for the
+current build boundaries; `validation/RESULTS.md` records actual merge validation.
+Historical status and build examples below describe Tyler's base revision.
+`firmware/` now has separate SIMULATION and REAL_DIAGNOSTICS_NO_STIM modes.
+Neither links acquisition or stimulation implementations. The default standalone
+bench links acquisition only. `shield` is pure definitions/math;
+`shield_acquisition` and `shield_stimulation` are separate components.
+`nmt_board` shares GPIO46/47 LOW then VO4-at-3.3-V initialization across all
+three board applications; any initialization failure stops startup.
+Keep the existing diagnostic profiles and shutdown-last sequencing. Do not add
+clinical live EMG display integration in the existing firmware modes. Acquisition hardening is documented
+in `docs/EMG_ACQUISITION.md`; its timing/ownership behavior still needs later
+hardware verification. A separately authorized `verification/` NO-STIM app
+adds touchscreen Test 14 recording; see `docs/VERIFICATION_INTERFACE.md`.
+Its earlier separately authorized restyle added real Live Signal preview using
+the same acquisition path and presentation-only assets.
+The latest authorized source is the two-tab PC-supervised prototype, with
+separate REAL_NO_STIM and DEMO builds and host-side Test 14 setup/logging;
+see `docs/PC_SUPERVISED_PROTOTYPE.md` and ADR-0018. The tested acquisition and
+recorder implementations remain unchanged. Demo uses Tyler's simulated device
+only; real mode never falls back to simulation. Both exclude physical stimulation.
+Existing firmware simulation/diagnostic dependency boundaries remain unchanged.
+The separately authorized real Verification Monitor now has local Start Preview
+without Test 14 metadata/logger requirements; see `docs/MONITOR_PREVIEW.md`.
+Preview remains separate from recording and cannot clear a check-only latch.
+Preserve the frozen SDK/component/configuration versions. Merged into `main`
+2026-12-03 with ADR-0016 (no peripheral-equivalent correction) taking
+precedence: the correction component, its guard and `NMT_DEMO_BUILD` are gone;
+the integration ADRs are renumbered 0017–0019. The handoff package itself is
+kept in `docs/handoff/2026-12-01/`.
+
 Firmware for a neuromuscular monitoring (NMT) device that measures neuromuscular
 blockade using Train-of-Four (TOF) stimulation and surface EMG (CMAP) recording
 via periorbital electrodes. Medical device software developed with IEC 62304 in
@@ -139,9 +172,18 @@ Do not change clinical behavior without either matching the spec or writing an A
 ```
 components/   tof, calib, safety, nmt_hal, hal_mock, ui,
               sim_device (simulated patient for sim/ and the demo firmware),
-              shield (drivers for the NME shield: ADS122C04, AD5241, RMT pulse
-              one-shot; ShieldStimulator and ShieldEmg implement the HAL)
-firmware/     ESP-IDF project for the ESP32-P4 (currently the demo build)
+              shield (pure board/register definitions and math; the driver
+              sources live here too), shield_acquisition (ADS122C04, AD5241,
+              ShieldEmg), shield_stimulation (RMT pulse one-shot,
+              ShieldStimulator; only the opt-in stim bench may link it),
+              nmt_board (GPIO46/47 low, then VO4), nmt_bench_diag,
+              ui_presentation (shared styling, fonts, widgets), verification
+              (Test 14 recorder, PC link, preview)
+firmware/     ESP-IDF display firmware: SIMULATION (default) or
+              REAL_DIAGNOSTICS_NO_STIM (ADR-0017)
+verification/ ESP-IDF two-tab Monitor/Verification app: REAL_NO_STIM or DEMO
+              (ADR-0018); Test 14 with the PC logger
+tools/        PC logger, bench evidence and build-validation scripts (Python)
 bench/        ESP-IDF bench firmware: serial commands that exercise each shield
               driver on its own. No UI, no clinical logic. Dummy loads only.
 sim/          desktop LVGL simulator using SDL2
@@ -192,9 +234,10 @@ idf.py -C firmware build
 idf.py -C firmware -p /dev/cu.usbmodem5C931595651 flash monitor   # Ctrl+] quits
 ```
 
-`firmware/` is currently the **demo build**: the real UI and core logic driven
-by `sim_device`, as the simulator is. It runs a simulated patient, so it sets
-`EXCLUDE_COMPONENTS shield` and links nothing that stimulates. The bench keys (B, I, F, A) are typed into the
+`firmware/` defaults to `NMT_FIRMWARE_MODE=SIMULATION`: the real UI and core
+logic driven by `sim_device`, as the simulator is. Both its modes exclude
+`shield_acquisition` and `shield_stimulation`; use a separate build directory
+per mode (README_INTEGRATION.md has the diagnostic profiles). The bench keys (B, I, F, A) are typed into the
 serial monitor.
 
 `bench/` is where the shield drivers run. Type `help` at the `bench>` prompt;
@@ -252,7 +295,7 @@ validated in MATLAB first, then ported to C++. MATLAB exports golden test vector
 
 - Done: `tof`, `calib`, `safety` (fault latch + TOF state machine),
   `nmt_hal` interfaces, `hal_mock`, `ui` (Monitor, Signal, Menu and settings
-  pages, keypad entry, Fault), SDL simulator. 135 host unit tests passing, including Verification Plan Rev 3 Block A (Tests 19, 21, 22; label `verification`, evidence via `tests/run_verification_block_a.sh`).
+  pages, keypad entry, Fault), SDL simulator. 225 host unit test cases (23 programs) passing after the 2026-12-03 integration merge, including Verification Plan Rev 3 Block A (Tests 19, 21, 22; label `verification`, evidence via `tests/run_verification_block_a.sh`).
   Demo firmware runs on the board (2026-10-26). Shield drivers and bench
   firmware written and built (2026-11-18), not yet run on the shield.
 - Open:
@@ -270,8 +313,9 @@ validated in MATLAB first, then ported to C++. MATLAB exports golden test vector
     across power cycles (ADR-0007 "To verify")
   - Rev 2 inputs: 30 Hz vs 60 fps (§5.7.10), memory table (§5.7.9), greyscale
     (§5.2.1), whether IEC 60601-1-8 applies (ADR-0008)
-  - Calibration still **clamps** a ×1.3 target above `i_max_ma` (30 mA); ADR-0010
-    says it must fault instead. Needs a calib status, FaultCause and UI text.
+  - ~~Calibration clamps a ×1.3 target above 30 mA~~: now fails with
+    `TargetOutOfRange` and faults as CalibrationNoPlateau (ADR-0019). A
+    dedicated FaultCause and UI text are still open.
   - Shield bring-up with `bench/`. **Done 2026-11-24 (no-stim):** GPIO28/29
     wiring, both addresses and the ADC's identity, ADC input mapping (AIN2 =
     IMP_SENSE), pot write/readback, EMG sampling (**1952 SPS measured**, 0 missed,

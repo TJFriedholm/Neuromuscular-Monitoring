@@ -5,40 +5,31 @@
 set(NMT_UI_MODEL_SRCS src/monitor_model.cpp src/menu_model.cpp src/settings.cpp)
 set(NMT_UI_VIEW_SRCS
     src/app.cpp
-    src/widgets.cpp
     src/page_monitor.cpp
     src/page_menu.cpp
     src/page_entry.cpp
-)
-set(NMT_UI_FONTS
-    fonts/plex_sans_32.c
-    fonts/plex_sans_32_semibold.c
-    fonts/plex_mono_32.c
-    fonts/plex_sans_46_medium.c
-    fonts/plex_sans_46_semibold.c
-    fonts/plex_mono_46_medium.c
-    fonts/plex_sans_77_bold.c
-    fonts/plex_mono_120_semibold.c
-    fonts/plex_mono_140_semibold.c
 )
 
 if(ESP_PLATFORM)
     # lvgl__lvgl is the component manager's name for lvgl/lvgl.
     idf_component_register(
-        SRCS ${NMT_UI_MODEL_SRCS} ${NMT_UI_VIEW_SRCS} ${NMT_UI_FONTS}
+        SRCS ${NMT_UI_MODEL_SRCS} ${NMT_UI_VIEW_SRCS}
         INCLUDE_DIRS "include"
-        REQUIRES tof safety lvgl__lvgl
+        REQUIRES tof safety ui_presentation lvgl__lvgl
     )
 else()
     add_library(nmt_ui_model STATIC ${NMT_UI_MODEL_SRCS})
-    target_include_directories(nmt_ui_model PUBLIC include)
+    target_include_directories(nmt_ui_model PUBLIC include ../ui_presentation/include)
     target_link_libraries(nmt_ui_model PUBLIC nmt_tof nmt_safety)
     target_compile_features(nmt_ui_model PUBLIC cxx_std_17)
 
     # The view needs LVGL, which only the simulator provides. Host unit tests
     # build the model alone.
     if(TARGET lvgl)
-        add_library(nmt_ui STATIC ${NMT_UI_VIEW_SRCS} ${NMT_UI_FONTS})
-        target_link_libraries(nmt_ui PUBLIC nmt_ui_model lvgl)
+        if(NOT TARGET nmt_ui_presentation)
+            add_subdirectory(../ui_presentation ${CMAKE_BINARY_DIR}/ui_presentation)
+        endif()
+        add_library(nmt_ui STATIC ${NMT_UI_VIEW_SRCS})
+        target_link_libraries(nmt_ui PUBLIC nmt_ui_model nmt_ui_presentation lvgl)
     endif()
 endif()

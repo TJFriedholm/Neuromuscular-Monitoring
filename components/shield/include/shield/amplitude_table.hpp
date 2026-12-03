@@ -24,7 +24,9 @@ class AmplitudeTable {
     AmplitudeTable() = default;
 
     // Points must be strictly increasing in both mA and code, with at least
-    // two of them. If not, the table stays empty and valid() is false.
+    // two of them. Currents must be finite and nonnegative. If not, the table
+    // stays empty and valid() is false. Validation is structural only: it
+    // cannot establish that points came from measured calibration.
     explicit AmplitudeTable(std::vector<AmplitudePoint> points);
 
     bool valid() const { return !points_.empty(); }

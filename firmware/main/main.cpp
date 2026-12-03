@@ -1,8 +1,8 @@
 // Firmware entry point: DEMO build.
 //
 // Runs the real UI (ui::App) and core logic on the board, driven by the same
-// simulated patient as the desktop simulator (sim::SimDevice). No stimulator
-// or EMG driver exists yet, so nothing here touches the patient side.
+// simulated patient as the desktop simulator (sim::SimDevice). This mode's
+// build excludes shield acquisition and stimulation implementations.
 //
 // Who runs what. ESP-IDF runs FreeRTOS, a small real-time OS: code runs in
 // "tasks" (threads). esp_lvgl_adapter starts its own task that calls
@@ -26,8 +26,12 @@
 #include "lvgl.h"
 #include "sim_device/sim_device.hpp"
 #include "ui/app.hpp"
+#include "nmt_board/controls.hpp"
+#include "shield/board.hpp"
 
 namespace {
+static_assert(CONFIG_BSP_I2C_NUM == shield::kBoardI2cPort,
+              "BSP must keep I2C port 1; the shield owns port 0");
 
 const char* const kTag = "nmt";
 
@@ -104,6 +108,12 @@ void start_console_input() {
 }  // namespace
 
 extern "C" void app_main(void) {
+    const esp_err_t error = board_controls::initialize_inactive();
+    if (error != ESP_OK) {
+        ESP_LOGE(kTag, "Inactive GPIO/VO4 initialization failed: %s; stopping",
+                 esp_err_to_name(error));
+        return;
+    }
     start_console_input();
 
     // Landscape 1280 x 720, rotated 90° onto the portrait panel (ADR-0007).

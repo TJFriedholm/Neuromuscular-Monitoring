@@ -1,0 +1,11 @@
+{
+  "run_id": "REPLACE_WITH_UNIQUE_RUN_ID",
+  "mode": "REAL_NO_STIM",
+  "test": 14,
+  "expected_elf_sha256": "",
+  "reference_mv_pp": null,
+  "uncertainty_mv_pp": null,
+  "equipment_ids": "",
+  "input_frequency_hz": 100,
+  "setup_confirmed": false
+}

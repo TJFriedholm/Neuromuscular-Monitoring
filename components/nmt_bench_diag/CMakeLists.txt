@@ -1,0 +1,7 @@
+if(ESP_PLATFORM)
+    idf_component_register(INCLUDE_DIRS "include")
+else()
+    add_library(nmt_bench_diag INTERFACE)
+    target_include_directories(nmt_bench_diag INTERFACE include)
+    target_compile_features(nmt_bench_diag INTERFACE cxx_std_17)
+endif()
