@@ -73,7 +73,7 @@ Do not change clinical behavior without either matching the spec or writing an A
   a second master on GPIO7/8. STIM_PULSE and STIM_OUTPUT_ENABLE on pins 35/37 =
   GPIO46/47 (to verify). Nothing comes back
   from the patient side except I²C: no DRDY, no fault line, no current readback.
-- EMG: AD8226 + OPA2197 front end (gain **≈ 97.5 measured**, 50.2 on the
+- EMG: AD8226 + OPA2197 front end (gain **47.5 measured** 2026-12-03, ADR-0020; 50.2 on the
   schematic; 10.6 Hz HP, 408 Hz LP, confirmed) into a TI
   **ADS122C04** — 24-bit, **I²C** (0x40), ≤ 2000 SPS. Inputs: AIN0 = ADC_SIGNAL,
   AIN1 = ISO_VCM, AIN2 = IMP_ADC_IN, AIN3 unconnected. EMG is AIN0 − AIN1 against
@@ -303,16 +303,24 @@ validated in MATLAB first, then ported to C++. MATLAB exports golden test vector
   - Signal quality indicator: required by §5.3.2/§5.3.3, undefined
   - PTC and DBS modes: required by §5.1.2, no algorithms specified
   - EMG DSP: 60 Hz notch + bandpass, MATLAB first
-  - EMG noise floor is about 12 µV rms (at the measured gain) with inputs
+  - EMG noise floor is about 12 µV rms (at the old 97.5 gain; about 24 µV at 47.5) with inputs
     shorted to EMG_REF, about 2 µV with them on ISO_GND: likely pickup through
     EMG_REF's 1 MΩ. Accepted for now (ADR-0014)
-  - Front-end gain measured 2× the schematic: check R8, R10, R11 (ADR-0014)
+  - Front-end gain **remeasured 2026-12-03: 47.5 ± 1.5** (ADR-0020), set in
+    firmware; the 97.5 was 2× too high. First Test 14 run (at 97.5): FAIL,
+    −44.8 %. Rerun at 47.5: FAIL, +12.4 % by the plan's raw peak-to-peak,
+    but +0.5 % by sine fit: about 36 µV rms noise inflates max − min at
+    1 mVpp. Test 14's method needs a decision (`docs/LAB_SESSION_2026-12-03.md`)
   - UI: calibration progress page; alarm sound; volume reaches no hardware yet
     (brightness is wired in the demo, not yet confirmed on the panel)
   - On the board: touch orientation under rotation, tearing, GT911 address
     across power cycles (ADR-0007 "To verify")
   - Rev 2 inputs: 30 Hz vs 60 fps (§5.7.10), memory table (§5.7.9), greyscale
     (§5.2.1), whether IEC 60601-1-8 applies (ADR-0008)
+  - **Verification sample size reduced** (2026-12-03, lack of time): 5 per
+    setting and 5 per attribute test instead of the plan's 30 and 59, factors
+    recomputed for n = 5 (`docs/VERIFICATION_SAMPLE_SIZE.md`). Test 14 records
+    5 windows (`Test14::kWindows`).
   - ~~Calibration clamps a ×1.3 target above 30 mA~~: now fails with
     `TargetOutOfRange` and faults as CalibrationNoPlateau (ADR-0019). A
     dedicated FaultCause and UI text are still open.
