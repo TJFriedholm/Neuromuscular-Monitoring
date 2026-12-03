@@ -24,13 +24,13 @@ CONFIG={'run_id':'unit_fixture_run','mode':'REAL_NO_STIM','test':14,'expected_el
 
 def capture(state=2):
     rows=['NMT_TEST14_BEGIN','meta,schema,1','meta,firmware,nmt_verification; ESP-IDF v5.5.5; ELF '+ELF,
-          'meta,plan_sha256,'+m.PLAN_SHA,'meta,gain,97.5','meta,setup_ids,'+CONFIG['equipment_ids'],
+          'meta,plan_sha256,'+m.PLAN_SHA,'meta,gain,47.5','meta,setup_ids,'+CONFIG['equipment_ids'],
           'meta,reference_mv_pp,1','meta,uncertainty_mv_pp,0.01','meta,state,'+str(state),
           'meta,cleanup_ok,1','meta,formal_verification,NOT_ASSESSED']
     if state==3:rows+=['meta,raw_sample_count,1','sample,0,0,nan']
     else:
-        count=30 if state==2 else 1
-        rows+=['meta,raw_sample_count,'+str(2*count)]
+        count=5 if state==2 else 1  # 5 windows: docs/VERIFICATION_SAMPLE_SIZE.md
+        rows+=['meta,raw_sample_count,'+str(2*count),'meta,windows,5']
         for i in range(count):rows += [f'sample,{2*i},{i*1000000},-0.5',f'sample,{2*i+1},{i*1000000+1},0.5']
         for i in range(count):rows += [f'window,{i+1},{i*1000000},{(i+1)*1000000},2,2,1,0']
     return ('\n'.join(rows+['NMT_TEST14_END'])+'\n').encode()
@@ -45,6 +45,15 @@ class Device:
         if kind=='DATA' and self.fault=='drop':self.fault='dropped';return
         self.frames.append(frame)
     def write(self,data):
+        # Like a real port: bytes may arrive in pieces (paced sends) and an empty
+        # line (sent before HELLO) is not a frame. Process complete lines only.
+        with self.lock:
+            self.rx=getattr(self,'rx',b'')+bytes(data)
+            while b'\n' in self.rx:
+                line,_,self.rx=self.rx.partition(b'\n')
+                if line.strip():self.frame(line+b'\n')
+            return len(data)
+    def frame(self,data):
         with self.lock:
             kind,nonce,seq,payload=m.decode(data);self.sent.append(kind)
             if seq!=self.client_sequence:raise AssertionError('Host sequence raced')

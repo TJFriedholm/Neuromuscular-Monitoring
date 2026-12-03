@@ -9,6 +9,8 @@
 #include <unistd.h>
 #include "bsp/esp-bsp.h"
 #include "bsp/display.h"
+#include "driver/uart.h"
+#include "driver/uart_vfs.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -32,7 +34,7 @@ using verification::State;
 constexpr char kPlan[]="1832b7dd9e71b3b9bda519cdb1ed60547a6fee1dc6069923d04ccfebff1b0d1d";
 constexpr std::size_t kCapacity=120000;
 static_assert(CONFIG_BSP_I2C_NUM==shield::kBoardI2cPort,"BSP owns I2C1");
-static_assert(shield::kFrontEndGain==97.5f,"Reviewed measured gain");
+static_assert(shield::kFrontEndGain==47.5f,"Reviewed measured gain");
 std::mutex mutex,tx_mutex;
 pc::Link logger;
 std::uint32_t tx_sequence=0;
@@ -197,6 +199,11 @@ void worker(void*){
          allowed=clean&&logger.ready(now_ms())&&!cancel.load();
          std::snprintf(note,sizeof(note),"Checking ADC identity and fresh selected-configuration acquisition...");}
         bool ok=allowed&&adc->reset()==ESP_OK&&adc->set_scl_hz(400000)==ESP_OK&&emg->start();
+        // Let the sampling task reach steady state before the first window: its
+        // first poll after start() can be late, which records a missed sample
+        // (Test 14 runs 01, 03-05 on 2026-12-03 failed on sample 1). Samples
+        // before `start` are not part of the dataset; any later miss still fails.
+        if(ok)vTaskDelay(pdMS_TO_TICKS(50));
         std::int64_t start=esp_timer_get_time();std::uint32_t cursor=0;
         {std::lock_guard<std::mutex> lock(mutex);
          if(!recording->begin(start,r.reference,r.uncertainty)){recording->fail("Invalid session metadata");ok=false;}
@@ -339,12 +346,25 @@ extern "C" void app_main(){
     i2c_master_bus_handle_t bus=nullptr;if(i2c_new_master_bus(&b,&bus)!=ESP_OK){ESP_LOGE("prototype","Shield bus failed");return;}
     adc=new shield::Ads122c04(bus,shield::kAdcAddress,100000);if(adc->init()!=ESP_OK){ESP_LOGE("prototype","ADC handle failed");return;}
     emg=new shield::ShieldEmg(*adc,bus,shield::kEmgMux,shield::kFrontEndGain);requests=xQueueCreate(2,sizeof(Request));
-    if(!requests||xTaskCreatePinnedToCore(worker,"test14",8192,nullptr,5,nullptr,0)!=pdPASS){ESP_LOGE("prototype","Worker creation failed");return;}
+    // 16 KB: the CSV export overflowed 8 KB (stack protection fault in "test14"
+    // at CSVBEGIN, 2026-12-03 hardware run; overflow about 0.4 KB).
+    if(!requests||xTaskCreatePinnedToCore(worker,"test14",16384,nullptr,5,nullptr,0)!=pdPASS){ESP_LOGE("prototype","Worker creation failed");return;}
 #endif
     verification::Actions actions{run,stop,select_test,{}};
 #if !NMT_PROTOTYPE_DEMO
     actions.preview=start_preview;
 #endif
     bsp_display_lock(static_cast<std::uint32_t>(-1));view.create(lv_screen_active(),actions);lv_timer_create(refresh,33,nullptr);refresh(nullptr);bsp_display_unlock();bsp_display_backlight_on();
-    if(xTaskCreatePinnedToCore(receiver,"pc_link",8192,nullptr,4,nullptr,0)!=pdPASS)ESP_LOGE("prototype","PC receiver failed; recording remains disabled");
+    // Console UART through the driver: without it stdout writes busy-wait on the
+    // 128-byte TX FIFO and stdin reads poll the RX FIFO. During a Test 14 export
+    // that starved IDLE0 (task watchdog message inside a DATA frame, 2026-12-03
+    // run 07) and the host-to-board FIFO could overflow. With the driver, writes
+    // block on a buffer and yield; O_NONBLOCK reads still work.
+    if(uart_driver_install(static_cast<uart_port_t>(CONFIG_ESP_CONSOLE_UART_NUM),4096,8192,0,nullptr,0)!=ESP_OK){ESP_LOGE("prototype","Console UART driver failed; recording remains disabled");return;}
+    uart_vfs_dev_use_driver(CONFIG_ESP_CONSOLE_UART_NUM);
+    // Priority 6, above the test14 worker (5): during export the worker spins on
+    // the UART TX FIFO, so at 4 the receiver starved, missed host PINGs and
+    // aborted the transfer on lease expiry (2026-12-03, run 06). It sleeps
+    // 10 ms whenever no byte is waiting.
+    if(xTaskCreatePinnedToCore(receiver,"pc_link",8192,nullptr,6,nullptr,0)!=pdPASS)ESP_LOGE("prototype","PC receiver failed; recording remains disabled");
 }

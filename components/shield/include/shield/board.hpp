@@ -97,14 +97,14 @@ inline constexpr ads122c04::Mux kEmgMux = ads122c04::Mux::Ain0Ain1;
 inline constexpr int kImpedanceAdcInput = 2;
 inline constexpr int kUnconnectedAdcInput = 3;
 
-// Midband gain of the front end, MEASURED on the bench 2026-11-24: 94.2 at
-// 100 Hz (10.2 mVpp in on the scope, 961 mVpp at the ADC), divided by the
-// filters' 0.966 at 100 Hz. The schematic's nominal is 50.2, AD8226
-// (1 + 49.4k/5.49k) x OPA2197 (1 + 40.2k/10k); the 2x difference is flat with
-// frequency, so one gain resistor is likely off (R8? to check). About +/-3 %:
-// one scope reading sets the absolute value (ADR-0014).
+// Gain of the front end at 100 Hz, input (CN1 pin 4) to ADC, REMEASURED
+// 2026-12-03 through the device's own ADC at 10, 20 and 30 mVpp, scope on the
+// injection node triggered from the generator's Sync: 47.5 +/- 1.5 (ADR-0020).
+// Supersedes the 97.5 of 2026-11-24 (ADR-0014), about 2x too high. The
+// schematic's nominal is 50.2, AD8226 (1 + 49.4k/5.49k) x OPA2197
+// (1 + 40.2k/10k); 47.5 is within the filters' loss at 100 Hz of it.
 inline constexpr float kNominalFrontEndGain = 10.0f * 5.02f;
-inline constexpr float kFrontEndGain = 97.5f;
+inline constexpr float kFrontEndGain = 47.5f;
 
 // STIM_OUT divider: 22.1k / (499k + 499k + 22.1k).
 inline constexpr float kStimOutDivider = 22.1f / (499.0f + 499.0f + 22.1f);

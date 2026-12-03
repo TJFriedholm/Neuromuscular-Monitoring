@@ -109,7 +109,7 @@ class Storage:
         if len(data)!=count or zlib.crc32(data)!=crc:raise ValueError('Saved-file transfer length/CRC mismatch')
         meta,samples,windows,preview=extract(data.decode('utf8'))
         if 'ELF '+config['expected_elf_sha256'] not in meta['firmware'] or 'ESP-IDF v5.5.5' not in meta['firmware']:raise ValueError('CSV firmware identity differs from handshake/config')
-        if meta['plan_sha256']!=PLAN_SHA or meta.get('gain')!='97.5' or meta.get('setup_ids')!=config['equipment_ids']:raise ValueError('CSV plan/gain/equipment metadata mismatch')
+        if meta['plan_sha256']!=PLAN_SHA or meta.get('gain')!='47.5' or meta.get('setup_ids')!=config['equipment_ids']:raise ValueError('CSV plan/gain/equipment metadata mismatch')
         for key in ('reference_mv_pp','uncertainty_mv_pp'):
             if not math.isclose(float(meta[key]),config[key],rel_tol=1e-8,abs_tol=0):raise ValueError('CSV measured reference mismatch')
         if int(meta.get('raw_sample_count','-1'))!=len(samples):raise ValueError('CSV raw sample count mismatch')
@@ -168,12 +168,28 @@ class Logger:
     def send(self,kind,payload=b''):
         with self.lock:
             frame=encode(kind,self.session,self.tx_sequence,payload)
-            if self.transport.write(frame)!=len(frame):raise OSError('Short protocol write / disconnect')
+            # The device reads its 128-byte UART FIFO by polling (no driver), so a
+            # long frame sent at full speed overflows it (measured 2026-12-03 on
+            # macOS: WELCOME received, CONFIG lost). main() sets pace to send
+            # 32-byte pieces with a pause between them; tests leave it at 0.
+            pace=getattr(self,'pace',0.0);written=0
+            for i in range(0,len(frame),32 if pace else len(frame)):
+                written+=self.transport.write(frame[i:i+(32 if pace else len(frame))])
+                if pace:self.transport.flush();time.sleep(pace)
+            if written!=len(frame):raise OSError('Short protocol write / disconnect')
             self.transport.flush()
             # Construction/open/drain time is not a device-response interval.
             # Other sends must not refresh RX freshness (e.g. lost PING replies).
             if kind=='HELLO':self.last_rx=time.monotonic()
             self.tx_sequence+=1
+    def settle(self,quiet=1.5,limit=10.0):
+        """Waits for the serial line to go quiet before HELLO. On macOS, opening the
+        board's CH343 port can restart the board; a HELLO sent during its boot is
+        lost. Boot output is captured unchanged; nothing is sent."""
+        end=time.monotonic()+limit;last=time.monotonic()
+        while time.monotonic()<end and time.monotonic()-last<quiet:
+            chunk=self.transport.read(4096)
+            if chunk:self.storage.capture(chunk);last=time.monotonic()
     def poll(self):
         if self.started_heartbeat:
             self.heartbeat.touch()
@@ -354,7 +370,19 @@ def main():
     logger=None;executing=False
     try:
         logger=LinkChecker(link,args.expected_mode,args.expected_elf,args.output) if args.check_link else Logger(link,config,args.output)
-        link.open();executing=True;result=logger.execute(start=args.start,recover=args.recover)
+        link.open();executing=True;logger.pace=0.005
+        if hasattr(logger,'settle'):logger.settle()
+        # macOS (CH343 as CDC-ACM): host-to-board bytes are only forwarded while
+        # DTR is asserted (measured 2026-12-03: no WELCOME with DTR off, WELCOME
+        # with DTR on). DTR alone, RTS kept off, does not reset the board; it
+        # only drives IO0, which is sampled at reset. Asserted after boot settles.
+        link.dtr=True
+        if hasattr(logger,'settle'):
+            # The first line the board receives after boot is lost (measured
+            # 2026-12-03: first HELLO unanswered, second answered). An empty line
+            # is not a frame; the device discards it before the real HELLO.
+            link.write(b'\n');link.flush();logger.settle(quiet=0.8,limit=3.0)
+        result=logger.execute(start=args.start,recover=args.recover)
         print(json.dumps(result,indent=2))
         if args.check_link:return 0 if result['check_success'] else 1
         return 0 if result['device_completed'] and result['logger_success'] else 2

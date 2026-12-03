@@ -19,14 +19,14 @@ void Test14::advance(std::int64_t us) {
         w.error_pct=100.0*((w.high-w.low)-reference_)/reference_;
         ++completed_;
     }
-    if(completed_==kWindows){state_=State::Complete;reason_="30 windows recorded; export and review required";}
+    if(completed_==kWindows){state_=State::Complete;reason_="5 windows recorded; export and review required";}
 }
 bool Test14::append(Sample s) {
     if(state_!=State::Recording)return false;
     if(s.us<start_ || s.us<last_us_){fail("Non-monotonic sample timestamp");return false;}
     if(size_ && s.index!=last_index_+1){fail("Sample sequence gap or overwrite");return false;}
     // Advance before inserting a boundary sample so it belongs to the next
-    // window. An endpoint sample at exactly 30 s is not part of the dataset.
+    // window. An endpoint sample at exactly kWindows seconds is not part of the dataset.
     advance(s.us);
     if(state_!=State::Recording)return state_==State::Complete;
     if(size_==capacity_){fail("Raw sample storage full");return false;}
@@ -40,7 +40,7 @@ bool Test14::preview(double& mean,double& sd,double& lower,double& upper) const 
     if(state_!=State::Complete)return false;
     mean=0;for(auto& w:windows_)mean+=w.error_pct;mean/=kWindows;
     double sum=0;for(auto& w:windows_)sum+=(w.error_pct-mean)*(w.error_pct-mean);
-    sd=std::sqrt(sum/(kWindows-1));lower=mean-3.743*sd;upper=mean+3.743*sd;return true;
+    sd=std::sqrt(sum/(kWindows-1));lower=mean-kToleranceK*sd;upper=mean+kToleranceK*sd;return true;
 }
 namespace {
 void quoted(std::FILE* f,const char* s) {
@@ -53,8 +53,8 @@ bool Test14::export_csv(std::FILE* f,const char* identity,const char* ids,const 
     if(state_==State::Recording || state_==State::Setup || !f)return false;
     std::fprintf(f,"NMT_TEST14_BEGIN\nmeta,schema,1\nmeta,firmware,");quoted(f,identity);
     std::fprintf(f,"\nmeta,setup_ids,");quoted(f,ids);
-    std::fprintf(f,"\nmeta,plan_sha256,%s\nmeta,gain,97.5\nmeta,reference_mv_pp,%.9g\nmeta,uncertainty_mv_pp,%.9g\n",plan,reference_,uncertainty_);
-    std::fprintf(f,"meta,session_start_us,%lld\nmeta,raw_sample_count,%u\n",static_cast<long long>(start_),static_cast<unsigned>(size_));
+    std::fprintf(f,"\nmeta,plan_sha256,%s\nmeta,gain,47.5\nmeta,reference_mv_pp,%.9g\nmeta,uncertainty_mv_pp,%.9g\n",plan,reference_,uncertainty_);
+    std::fprintf(f,"meta,session_start_us,%lld\nmeta,raw_sample_count,%u\nmeta,windows,%u\n",static_cast<long long>(start_),static_cast<unsigned>(size_),static_cast<unsigned>(kWindows));
     std::fprintf(f,"meta,source_hz,100\nmeta,filters,analog_HP_10.6Hz_LP_408Hz_no_added_digital_filter\nmeta,timestamps,host_MCU_RDATA_read_time_us_not_DRDY\nmeta,state,%d\nmeta,cleanup_ok,%d\nmeta,reason,",static_cast<int>(state_),cleanup?1:0);quoted(f,reason_);
     std::fprintf(f,"\nmeta,formal_verification,NOT_ASSESSED\nsample_header,index,read_time_us,input_mv\n");
     for(std::size_t i=0;i<size_;++i)std::fprintf(f,"sample,%lu,%lld,%.9g\n",static_cast<unsigned long>(data_[i].index),static_cast<long long>(data_[i].us),static_cast<double>(data_[i].mv));

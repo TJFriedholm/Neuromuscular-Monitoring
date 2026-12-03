@@ -29,8 +29,8 @@ AIN3 unconnected. Its DRDY pin is not connected.
   clipped, and the CMAP detection blanks the artifact anyway. PGA bypassed
   (gain 1), so an artifact near the rails cannot overdrive the PGA.
   AVDD is still measured at start as a health check of the analog side.
-- **Scaling:** mV at the electrodes = ADC volts ÷ **97.5, measured** (was 50.2
-  from the schematic; see below).
+- **Scaling:** mV at the electrodes = ADC volts ÷ **47.5, measured** (ADR-0020,
+  2026-12-03; the 97.5 below was about 2× too high).
 
 ## Impedance
 
@@ -111,7 +111,7 @@ motor threshold, which would then be too small to measure on this divider.
   (2026-11-24) so bring-up can continue; the two tests that would separate the
   causes (short to ISO_GND instead of EMG_REF; sample at 1000 SPS and see if
   the tones move) are deferred.
-- **Gain, measured 2026-11-24** (Keysight generator into CN1 4, ground on 5, 6
+- **Superseded by ADR-0020 (gain 47.5).** **Gain, measured 2026-11-24** (Keysight generator into CN1 4, ground on 5, 6
   and 2; ADC captures fitted with a sine): **94.2 at 100 Hz** (10.2 mVpp in,
   RMS-Cycle on the scope, Avg 64; 961 mVpp at the ADC), a second pair gave 97.
   Midband ≈ **97.5**, about **twice the nominal 50.2**. The frequency response

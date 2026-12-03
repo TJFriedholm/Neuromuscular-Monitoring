@@ -11,7 +11,7 @@ endif()
 idf_component_register(
     SRCS "main.cpp" "verification_view.cpp"
     REQUIRES verification ui_presentation ${PROTOTYPE_BACKEND} nmt_board esp_timer esp_app_format
-             esp_driver_i2c vfs lvgl__lvgl espressif__esp_lvgl_adapter
+             esp_driver_i2c esp_driver_uart vfs lvgl__lvgl espressif__esp_lvgl_adapter
              waveshare__esp32_p4_wifi6_touch_lcd_5
 )
 if(NOT CMAKE_BUILD_EARLY_EXPANSION)
