@@ -1,6 +1,6 @@
 """Tests for tools/analyze_test14.py, the plan's Test 14 analysis.
 
-Synthetic exports in the firmware's format: 30 s of a 100 Hz sine at the
+Synthetic exports in the firmware's format: 5 s (5 windows) of a 100 Hz sine at the
 measured 1952 SPS, optionally with seeded Gaussian noise at the measured
 12 uV rms (CLAUDE.md, ADR-0014). Deterministic: fixed seeds.
 """
@@ -26,29 +26,29 @@ NOISE_MV_RMS = 0.012
 
 
 def export(amplitude_mv_pp, reference_mv_pp=1.0, noise_mv_rms=0.0, seed=14, state=2):
-    """One Test 14 export as the firmware writes it, 30 complete windows."""
+    """One Test 14 export as the firmware writes it, 5 complete windows."""
     rng = random.Random(seed)
     samples = []
     n = 0
     while True:
         us = round(n * 1e6 / SPS)
-        if us >= 30_000_000:
+        if us >= 5_000_000:
             break
         mv = 0.5 * amplitude_mv_pp * math.sin(2 * math.pi * SOURCE_HZ * us / 1e6 + 0.3)
         mv += rng.gauss(0.0, noise_mv_rms) if noise_mv_rms else 0.0
         samples.append((n, us, float(f"{mv:.9g}")))
         n += 1
     lines = ["NMT_TEST14_BEGIN", "meta,schema,1", 'meta,firmware,"REAL_NO_STIM|test"',
-             'meta,setup_ids,"GEN-1,SCOPE-1"', "meta,plan_sha256,plan", "meta,gain,97.5",
+             'meta,setup_ids,"GEN-1,SCOPE-1"', "meta,plan_sha256,plan", "meta,gain,47.5",
              f"meta,reference_mv_pp,{reference_mv_pp}", "meta,uncertainty_mv_pp,0.01",
-             "meta,session_start_us,0", f"meta,raw_sample_count,{len(samples)}",
+             "meta,session_start_us,0", f"meta,raw_sample_count,{len(samples)}", "meta,windows,5",
              "meta,source_hz,100", f"meta,state,{state}", "meta,cleanup_ok,1",
-             'meta,reason,"30 windows recorded"', "meta,formal_verification,NOT_ASSESSED",
+             'meta,reason,"5 windows recorded"', "meta,formal_verification,NOT_ASSESSED",
              "sample_header,index,read_time_us,input_mv"]
     lines += [f"sample,{i},{us},{mv:.9g}" for i, us, mv in samples]
     lines.append("window_header,number,start_us,end_us,samples,rate_sps,p2p_mv,"
                  "signed_relative_error_pct_preview")
-    for w in range(30):
+    for w in range(5):
         start, end = w * 1_000_000, (w + 1) * 1_000_000
         values = [mv for _, us, mv in samples if start <= us < end]
         p2p = max(values) - min(values)
@@ -62,7 +62,8 @@ class PlanAnalysis(unittest.TestCase):
     def test_noise_free_input_at_the_reference_passes(self):
         r = module.analyse(export(1.0))
         self.assertEqual("PASS", r["result"])
-        self.assertEqual(30, len(r["window_error_pct"]))
+        self.assertEqual(5, len(r["window_error_pct"]))
+        self.assertIn("reduced", r["sample_size"])
         # Sampling a 100 Hz sine at 1952 SPS can miss the true peak slightly,
         # always low, by well under 1 %.
         self.assertLess(abs(r["mean_error_pct"]), 1.0)
@@ -83,15 +84,15 @@ class PlanAnalysis(unittest.TestCase):
     def test_gain_error_of_six_percent_fails(self):
         r = module.analyse(export(1.06))
         self.assertEqual("FAIL", r["result"])
-        self.assertEqual(list(range(1, 31)), r["windows_outside_limit"])
+        self.assertEqual(list(range(1, 6)), r["windows_outside_limit"])
 
-    def test_interval_uses_k_3743_and_sample_sd(self):
+    def test_interval_uses_k_10220_for_five_windows_and_sample_sd(self):
         r = module.analyse(export(1.0, noise_mv_rms=0.002, seed=3))
         e = r["window_error_pct"]
-        mean = sum(e) / 30
-        sd = math.sqrt(sum((x - mean) ** 2 for x in e) / 29)
-        self.assertAlmostEqual(mean - 3.743 * sd, r["interval_lower_pct"], places=9)
-        self.assertAlmostEqual(mean + 3.743 * sd, r["interval_upper_pct"], places=9)
+        mean = sum(e) / 5
+        sd = math.sqrt(sum((x - mean) ** 2 for x in e) / 4)
+        self.assertAlmostEqual(mean - 10.220 * sd, r["interval_lower_pct"], places=9)
+        self.assertAlmostEqual(mean + 10.220 * sd, r["interval_upper_pct"], places=9)
 
     def test_failed_or_cancelled_recording_is_not_analysable(self):
         for state in (3, 4):

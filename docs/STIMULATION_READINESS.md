@@ -1,5 +1,11 @@
 # Bench verification readiness — December 1, 2026
 
+> **Reduced sample size (2026-12-03).** Due to a lack of time, Tests 12–32 run
+> with 5 samples per setting and 5 trials per attribute test, not the plan's
+> 30 and 59, with factors recomputed for n = 5. See
+> [VERIFICATION_SAMPLE_SIZE.md](VERIFICATION_SAMPLE_SIZE.md). Sample sizes
+> quoted below are the plan's.
+
 This packet is offline preparation, **not permission to connect, deploy or
 stimulate**. No person may be connected. UI work is stopped. Neither original
 project nor historical binaries/backups/logs are changed. Current bench software

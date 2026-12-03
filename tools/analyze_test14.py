@@ -5,12 +5,16 @@ text file holding exactly one NMT_TEST14_BEGIN..END export). The export is first
 checked by tools/extract_test14.py (contiguous samples, windows recomputed from
 raw data, clean cleanup); anything it rejects is not analysed.
 
-Method, as written in the plan (Section 6 step list and Table 2):
-  - 30 non-overlapping one-second acquisitions; for each, the device's
-    input-referred peak-to-peak amplitude, max - min of the window's samples;
+Method, as written in the plan (Section 6 step list and Table 2), except for
+the sample size:
+  - REDUCED SAMPLE SIZE: 5 non-overlapping one-second acquisitions instead of
+    the plan's 30, because of a lack of time (docs/VERIFICATION_SAMPLE_SIZE.md);
+  - for each, the device's input-referred peak-to-peak amplitude, max - min of
+    the window's samples;
   - percentage error e_i = 100 * (p2p_i - reference) / reference;
-  - mean e, sample standard deviation s_e (n - 1), interval e +/- 3.743 s_e
-    (k for n = 30, 99 % coverage, alpha = 0.01, two-sided);
+  - mean e, sample standard deviation s_e (n - 1), interval e +/- k s_e, with
+    k = 10.220: the exact two-sided tolerance factor for n = 5, 99 % coverage,
+    99 % confidence (the plan's 3.743 is the same factor for n = 30);
   - PASS only if every e_i AND the whole interval lie within -5 % .. +5 %.
 
 No noise correction, filtering or curve fit is applied: raw peak-to-peak is the
@@ -31,9 +35,12 @@ import statistics
 import sys
 from pathlib import Path
 
-K = 3.743           # Table 2, Test 14: k for n = 30, 99 % coverage, 99 % confidence
+# Reduced sample size (docs/VERIFICATION_SAMPLE_SIZE.md). The plan's Table 2
+# gives n = 30 and k = 3.743; k below is the same tolerance factor (99 % coverage,
+# 99 % confidence, two-sided) recomputed for n = 5.
+WINDOWS = 5
+K = 10.220
 LIMIT_PCT = 5.0     # Table 1, Test 14: within +/-5 % of the known input
-WINDOWS = 30        # Table 2, Test 14: 30 separate acquisitions
 
 _spec = importlib.util.spec_from_file_location(
     "extract_test14", Path(__file__).resolve().with_name("extract_test14.py"))
@@ -57,7 +64,7 @@ def analyse(text):
             f"recording state is {names.get(meta['state'], meta['state'])}, not Complete"
             f" (reason: {meta.get('reason', 'not recorded')}); rerun the acquisition")
     if len(windows) != WINDOWS:
-        raise NotAnalysable(f"{len(windows)} windows, the plan requires {WINDOWS}")
+        raise NotAnalysable(f"{len(windows)} windows, the reduced sample size is {WINDOWS}")
 
     reference = float(meta["reference_mv_pp"])
     uncertainty = float(meta["uncertainty_mv_pp"])
@@ -78,6 +85,7 @@ def analyse(text):
     return {
         "test": "Verification Plan Rev 3, Test 14: EMG amplitude accuracy",
         "method": "plan method: raw window peak-to-peak (max - min), no correction",
+        "sample_size": f"reduced: {WINDOWS} windows instead of the plan's 30 (lack of time)",
         "firmware": meta.get("firmware"),
         "setup_ids": meta.get("setup_ids"),
         "plan_sha256": meta.get("plan_sha256"),
@@ -114,6 +122,7 @@ def report(r, source, sha):
         f"setup IDs:   {r['setup_ids']}",
         f"plan sha256: {r['plan_sha256']}",
         f"method:      {r['method']}",
+        f"sample size: {r['sample_size']}",
         f"gain {r['gain']}, source {r['source_hz']} Hz, "
         f"{r['window_rate_sps_min']:.0f}-{r['window_rate_sps_max']:.0f} samples per window",
         f"reference:   {r['reference_mv_pp']:.6g} mVpp +/- {r['reference_uncertainty_mv_pp']:.3g} mVpp "

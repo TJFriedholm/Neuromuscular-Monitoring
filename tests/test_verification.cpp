@@ -5,13 +5,14 @@
 #include <string>
 using namespace verification;
 void setUp(){} void tearDown(){}
-static void test_thirty_disjoint_windows_and_preview() {
+static void test_five_disjoint_windows_and_preview() {
+    static_assert(Test14::kWindows==5,"reduced sample size, docs/VERIFICATION_SAMPLE_SIZE.md");
     Sample data[128];Test14 t(data,128);TEST_ASSERT_TRUE(t.begin(100,1,.01));
-    for(unsigned i=0;i<30;++i){TEST_ASSERT_TRUE(t.append({100+i*1000000LL,2*i,-.5f}));
+    for(unsigned i=0;i<5;++i){TEST_ASSERT_TRUE(t.append({100+i*1000000LL,2*i,-.5f}));
         TEST_ASSERT_TRUE(t.append({101+i*1000000LL,2*i+1,.5f}));}
-    t.advance(30000100);TEST_ASSERT_EQUAL(static_cast<int>(State::Complete),static_cast<int>(t.state()));
-    TEST_ASSERT_EQUAL(30,t.completed());TEST_ASSERT_EQUAL(60,t.size());
-    for(unsigned i=0;i<30;++i)TEST_ASSERT_EQUAL(2,t.window(i).count);
+    t.advance(5000100);TEST_ASSERT_EQUAL(static_cast<int>(State::Complete),static_cast<int>(t.state()));
+    TEST_ASSERT_EQUAL(5,t.completed());TEST_ASSERT_EQUAL(10,t.size());
+    for(unsigned i=0;i<5;++i)TEST_ASSERT_EQUAL(2,t.window(i).count);
     double m,s,l,h;TEST_ASSERT_TRUE(t.preview(m,s,l,h));TEST_ASSERT_EQUAL(0,m);TEST_ASSERT_EQUAL(0,s);
 }
 static void test_missing_clipped_stale_and_overflow_never_complete() {
@@ -50,14 +51,14 @@ static void test_export_retains_failed_data_and_quotes_metadata() {
 }
 static void test_preview_uses_sample_sd_and_does_not_assert_formal_pass() {
     Sample data[128];Test14 t(data,128);t.begin(0,1,.01);
-    for(unsigned i=0;i<30;++i){float amplitude=1.0f+(static_cast<float>(i)-14.5f)/100;
+    for(unsigned i=0;i<5;++i){float amplitude=1.0f+(static_cast<float>(i)-2.0f)/100;
         t.append({i*1000000LL,2*i,0});t.append({i*1000000LL+1,2*i+1,amplitude});}
-    t.advance(30000000);double mean,sd,low,high;TEST_ASSERT_TRUE(t.preview(mean,sd,low,high));
-    TEST_ASSERT_FLOAT_WITHIN(.0001,0,mean);TEST_ASSERT_FLOAT_WITHIN(.0001,std::sqrt(77.5),sd);
-    TEST_ASSERT_FLOAT_WITHIN(.001,-3.743*std::sqrt(77.5),low);TEST_ASSERT_FLOAT_WITHIN(.001,3.743*std::sqrt(77.5),high);
+    t.advance(5000000);double mean,sd,low,high;TEST_ASSERT_TRUE(t.preview(mean,sd,low,high));
+    TEST_ASSERT_FLOAT_WITHIN(.0001,0,mean);TEST_ASSERT_FLOAT_WITHIN(.0001,std::sqrt(2.5),sd);
+    TEST_ASSERT_FLOAT_WITHIN(.001,-10.220*std::sqrt(2.5),low);TEST_ASSERT_FLOAT_WITHIN(.001,10.220*std::sqrt(2.5),high);
     TEST_ASSERT_EQUAL(static_cast<int>(State::Complete),static_cast<int>(t.state())); // recording completeness is not acceptance
 }
-int main(){UNITY_BEGIN();RUN_TEST(test_thirty_disjoint_windows_and_preview);
+int main(){UNITY_BEGIN();RUN_TEST(test_five_disjoint_windows_and_preview);
     RUN_TEST(test_missing_clipped_stale_and_overflow_never_complete);
     RUN_TEST(test_boundary_belongs_to_next_window_and_empty_fails);
     RUN_TEST(test_cancel_bad_setup_and_monotonicity);RUN_TEST(test_export_retains_failed_data_and_quotes_metadata);

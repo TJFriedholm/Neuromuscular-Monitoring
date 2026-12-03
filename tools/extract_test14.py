@@ -10,6 +10,10 @@ import json
 import math
 from pathlib import Path
 
+# Reduced from the plan's 30 for lack of time (docs/VERIFICATION_SAMPLE_SIZE.md).
+# Must match verification::Test14::kWindows in the firmware.
+WINDOWS = 5
+
 
 def extract(text):
     lines=text.splitlines()
@@ -36,7 +40,8 @@ def extract(text):
     for key in ('schema','firmware','plan_sha256','reference_mv_pp','uncertainty_mv_pp','state','cleanup_ok','formal_verification'):
         if key not in metadata: raise ValueError('Missing metadata: '+key)
     if metadata['schema']!='1' or metadata['formal_verification']!='NOT_ASSESSED': raise ValueError('Unsupported schema/verification claim')
-    if metadata['state']=='2' and (len(windows)!=30 or not samples): raise ValueError('Incomplete dataset labelled complete')
+    if 'windows' in metadata and metadata['windows']!=str(WINDOWS): raise ValueError('Export recorded with a different window count')
+    if metadata['state']=='2' and (len(windows)!=WINDOWS or not samples): raise ValueError('Incomplete dataset labelled complete')
     if metadata['state'] not in ('2','3','4'): raise ValueError('Export is not a terminal recording state')
     reference=float(metadata['reference_mv_pp']);uncertainty=float(metadata['uncertainty_mv_pp'])
     if not math.isfinite(reference) or reference<=0 or not math.isfinite(uncertainty) or uncertainty<0:

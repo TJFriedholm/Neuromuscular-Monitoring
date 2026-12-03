@@ -153,8 +153,9 @@ unchanged and still require hardware timing verification.
 
 The recorder exports count/rate per one-second window and input-referred
 peak-to-peak amplitude. Preview error is explicitly
-`100*(measured_pp-reference_pp)/reference_pp`; preview analysis uses the thirty
-errors' sample standard deviation and `mean_error ±3.743*s_error`. The plan still
+`100*(measured_pp-reference_pp)/reference_pp`; preview analysis uses the five
+errors' sample standard deviation and `mean_error ±10.220*s_error` (n = 5, reduced from
+the plan's 30 for lack of time: [VERIFICATION_SAMPLE_SIZE.md](VERIFICATION_SAMPLE_SIZE.md)). The plan still
 references an equation not explicit in its extracted §6.3.2 text. This conventional
 signed-relative formula is **labelled for review**, not asserted to resolve the
 document issue. Uncertainty is recorded, not applied as a correction or relaxed
@@ -183,7 +184,7 @@ data are still development evidence pending protocol/reference/formal review.
 
 ## Validation and limits
 
-Host tests cover incremental recording, thirty disjoint windows, boundary
+Host tests cover incremental recording, five disjoint windows, boundary
 assignment, invalid samples, gaps/overwrite, capacity, cancellation, metadata,
 timestamps, CSV quoting and offline integrity checks. Build-policy tests reject
 stimulating flags and retain existing mode boundaries.

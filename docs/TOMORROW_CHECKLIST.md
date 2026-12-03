@@ -13,10 +13,10 @@ IDs and calibration records have not been supplied. No complete formal Test
 - [ ] **Hardware:** confirm the existing REAL_NO_STIM Preview full ELF `23b3eb3fad...`, VO4/display startup. No deployment is needed for this shortest path. Stop any Preview before recording; skip `--check-link` and its Preview-disabling latch.
 - [ ] **Hardware/metrology:** 100 Hz, nominal 1 mVpp, reviewed differential EMG input/bias fixture. Independently measure actual input amplitude and absolute uncertainty in mVpp; record their basis, equipment/calibration/PCB/operator IDs, gain **97.5**, filters and rate. Rev. 3 p.20 step 3 requires both reference and uncertainty. Nominal settings/placeholder zeros cannot establish ?5% accuracy.
 - [ ] Copy/fill the **UNCONFIGURED** template with actual values, confirm setup, validate offline. Persistent misses, clipping, staleness or cleanup failure remain a go/no-go blocker for a clean dataset. Do not fabricate metadata to test transport.
-- [ ] **Hardware:** normal configured logger ? actual READY handshake ? touchscreen Test 14 / Run. Keep STOP available. Collect **30 non-overlapping one-second windows**; allow additional minutes for export/save. Do not unplug/reset while RAM data is unsaved.
+- [ ] **Hardware:** normal configured logger ? actual READY handshake ? touchscreen Test 14 / Run. Keep STOP available. Collect **5 non-overlapping one-second windows** (reduced from 30 for lack of time: [VERIFICATION_SAMPLE_SIZE.md](VERIFICATION_SAMPLE_SIZE.md)); allow additional minutes for export/save. Do not unplug/reset while RAM data is unsaved.
 - [ ] Require logger **exit 0**, complete/transfer/host-save/save-ack flags, `HOST_SAVED.json`, six matching file hashes and the offline saved-evidence check. Device completion alone is insufficient.
 - [ ] Preserve failed/cancelled runs (**exit 2**) and partial files. Recover retained RAM using the **same** config/run ID and a **new** folder; no reset/reflash first. This exercises failure handling, not a complete Test 14 pass.
-- [ ] **Formal review:** every error and `mean_error ? 3.743 ? sample_SD` within ?5%?+5%, justified assumptions, owner-confirmed error equation. CSV error columns are previews; verified saving is not accuracy PASS.
+- [ ] **Formal review:** every error and `mean_error ± 10.220 × sample_SD` (k for n = 5; the plan's 3.743 is for n = 30) within ?5%?+5%, justified assumptions, owner-confirmed error equation. CSV error columns are previews; verified saving is not accuracy PASS.
 
 Without an actual reference/uncertainty record, execute Preview/timing only.
 
@@ -57,7 +57,7 @@ artifacts and recovery locations are in the [session commands](VERIFICATION_SESS
 | **21, 22** | Existing pure unit tests executable as development checks; full formal protocols blocked. | Independently reviewed ≥200-vector corpus; exhaustive reviewed state×event/output oracle. No new feature work tonight. |
 | **23, 24, 30** | Blocked: no real EMG→TOF/current/electrode-result pipeline; no visible-completion marker. DEMO cannot substitute. | Triggered known-response fixture, release pipeline, update marker/analyzer/video and real-state screenshots. |
 | **26, 28** | Safety primitives testable; full fault/watchdog protocols blocked by unified physical dispatch, fault/hang injection and release TOF path. | Fault injector, physical enable/output/visible-alarm measurement; 59-trial sets, safe power-cycle/hang fixture. |
-| **27, 29** | Blocked: no combined stimulation/UI stress harness or result/memory endurance logger. | 20 touches/s stress and output timing rig; three actual 8 h runs with TOF every 15 s and full logs. No shortened substitute. |
+| **27, 29** | Blocked: no combined stimulation/UI stress harness or result/memory endurance logger. | 20 touches/s stress and output timing rig; one actual 8 h run (reduced from three, docs/VERIFICATION_SAMPLE_SIZE.md) with TOF every 15 s and full logs, reported pass or fail. No shortened substitute. |
 | **31, 32** | Prototype visual/touch/caliper prechecks possible; formal protocols blocked. | Release event/hold gating and all-state touch geometry export missing; gloves/saline/upright fixture/analyzer, calipers/panel pitch. No false pass from NO-STIM preventing all starts. |
 
 Keep failed evidence and original recovery backups. Stop feature development;

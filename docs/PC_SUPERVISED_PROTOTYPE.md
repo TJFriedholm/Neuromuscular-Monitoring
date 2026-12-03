@@ -123,8 +123,8 @@ paths still require hardware characterization.
 
 The existing Test 14 recorder and hardened acquisition driver source are
 unchanged. The worker still uses reset/identity checks, the 400 kHz selected EMG
-configuration, fresh startup conversion, timed `copy_since` drains and thirty
-disjoint one-second windows. Clipping/invalidity, stale data, overwritten data,
+configuration, fresh startup conversion, timed `copy_since` drains and five
+disjoint one-second windows (thirty before 2026-12-03; [reduced sample size](VERIFICATION_SAMPLE_SIZE.md)). Clipping/invalidity, stale data, overwritten data,
 sequence gaps and capacity limits fail the run; raw failed/cancelled data remain.
 No current/impedance calibration, stimulus activation, clinical DSP or physical
 TOF algorithm was added.

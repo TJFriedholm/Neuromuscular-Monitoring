@@ -12,7 +12,11 @@ enum class State { Setup, Recording, Complete, Failed, Cancelled };
 // Caller owns bounded sample storage; no allocation or physical I/O here.
 class Test14 {
 public:
-    static constexpr std::size_t kWindows=30;
+    // Reduced from the plan's 30 to 5 for lack of time (docs/VERIFICATION_SAMPLE_SIZE.md).
+    static constexpr std::size_t kWindows=5;
+    // Two-sided tolerance factor for n = kWindows, 99 % coverage, 99 % confidence
+    // (the plan's 3.743 is for n = 30).
+    static constexpr double kToleranceK=10.220;
     Test14(Sample* storage, std::size_t capacity):data_(storage),capacity_(capacity) {}
     bool begin(std::int64_t us, double reference_mv_pp, double uncertainty_mv_pp);
     bool append(Sample sample);

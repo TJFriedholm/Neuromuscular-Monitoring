@@ -96,14 +96,18 @@ Get-Content -LiteralPath "$out/HOST_SAVED.json"
 ```
 
 The reviewer checks all six saved-file hashes, exact configuration/ELF, complete
-30-window raw-data/sequence/math/cleanup, split CSV rows/units and acknowledged
+raw-data/sequence/math/cleanup (it was written for 30 windows and is not in this
+repository: confirm it accepts 5 before relying on it; `tools/extract_test14.py`
+and `tools/analyze_test14.py` below already check a 5-window export), split CSV rows/units and acknowledged
 host saving. It is read-only and never opens serial. Require `$loggerExit -eq 0`
 as well; its offline checker cannot reconstruct a missing process exit code.
 Neither command evaluates formal amplitude acceptance or proves reference quality.
 
 **Plan analysis (added 2026-12-03).** After the checks pass, apply Table 2's
 Test 14 rule to the saved export: raw window peak-to-peak, error against the
-reference, every window and ē ± 3.743·s within ±5 %. The team accepted the
+reference, every window and ē ± k·s within ±5 %. Due to a lack of time the
+recording has **5 windows, not 30**, so k = 10.220 instead of 3.743
+([VERIFICATION_SAMPLE_SIZE.md](VERIFICATION_SAMPLE_SIZE.md)). The team accepted the
 plan's method as written, including a likely FAIL at 1 mVpp (the ≈12 µV rms
 noise floor alone predicts about +6 % mean error):
 

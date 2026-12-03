@@ -1,6 +1,7 @@
 #include "verification_view.hpp"
 #include "verification/pc_link.hpp"
 #include "ui_presentation/widgets.hpp"
+#include "verification/test14.hpp"
 #include <cstdio>
 #ifndef NMT_PREVIEW_CHART
 #define NMT_PREVIEW_CHART 1
@@ -28,7 +29,7 @@ void VerificationView::create(lv_obj_t* root,Actions actions){
     lv_obj_add_event_cb(selector_,[](lv_event_t* e){static_cast<VerificationView*>(lv_event_get_user_data(e))->selection();},LV_EVENT_VALUE_CHANGED,this);
     readiness_=text(pages_[1],590,12,658,pc::test_info(14).readiness);
     logger_=text(pages_[1],32,172,1216,"PC logger missing; recording disabled");
-    progress_=text(pages_[1],32,238,500,"0 / 30",&plex_sans_77_bold);
+    progress_=text(pages_[1],32,238,500,"0 / 5",&plex_sans_77_bold);
     recording_=text(pages_[1],590,252,658,"No device recording; host not saved");
     details_=text(pages_[1],32,358,1216,"Configure actual references on the PC. No formal verification PASS.");
     auto* footer=w::box(root);lv_obj_set_pos(footer,0,572);lv_obj_set_size(footer,1280,148);lv_obj_set_style_bg_color(footer,w::color::kBar,0);lv_obj_set_style_bg_opa(footer,LV_OPA_COVER,0);
@@ -63,7 +64,7 @@ void VerificationView::show(const ViewSnapshot& s){
     (void)seconds;monitor_.trace_disabled(quality);
 #endif
     w::set_text(logger_,s.link_check?link_status:s.demo?"DEMO: Verification disabled; no acquisition or recording.":s.pc_status);
-    char progress[80];std::snprintf(progress,sizeof(progress),"%u / 30",s.completed);w::set_text(progress_,progress);
+    char progress[80];std::snprintf(progress,sizeof(progress),"%u / %u",s.completed,static_cast<unsigned>(verification::Test14::kWindows));w::set_text(progress_,progress);
     const char* state=s.state==State::Setup?"Not started":s.state==State::Recording?"DEVICE RECORDING / RAM":s.state==State::Complete?"DEVICE COMPLETE":s.state==State::Failed?"DEVICE FAILED":"DEVICE CANCELLED";
     char recording[200];if(s.previewing){std::snprintf(recording,sizeof(recording),"PREVIEW ONLY / no Test 14 recording\n%u existing dataset samples retained",s.samples);}
     else {std::snprintf(recording,sizeof(recording),"%s | %u raw samples\n%s",state,s.samples,s.host_saved?"HOST SAVED (acknowledged)":s.exporting?"PC transfer / host not saved":s.transfer_complete?"Transfer done / host save unconfirmed":"Host not saved");}w::set_text(recording_,recording);
