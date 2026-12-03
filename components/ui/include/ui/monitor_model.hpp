@@ -10,6 +10,7 @@
 #ifndef NMT_UI_MONITOR_MODEL_HPP
 #define NMT_UI_MONITOR_MODEL_HPP
 
+#include "ui_presentation/tone.hpp"
 #include "correction/correction.hpp"
 #include "safety/tof_state_machine.hpp"
 #include "tof/tof_compute.hpp"
@@ -35,17 +36,6 @@ struct MonitorInput {
     float alarm_limit = 0.90f;
     // Seconds until the next Train-of-Four; shown in Ready and Display.
     int next_in_s = 0;
-};
-
-// Semantic colour of an element. The view maps these to the palette.
-enum class Tone {
-    Normal,
-    Muted,    // secondary text
-    Faint,    // placeholder or undetected
-    Accent,   // in progress
-    Good,     // at or above the alarm limit; electrodes OK
-    Caution,  // below the alarm limit; suspect reading
-    Alert,    // fault
 };
 
 struct MonitorView {

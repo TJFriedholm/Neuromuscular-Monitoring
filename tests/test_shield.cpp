@@ -2,6 +2,8 @@
 // scaling, the conversion counter and the amplitude table.
 
 #include <cstdint>
+#include <limits>
+#include <cmath>
 
 #include "shield/ad5241_regs.hpp"
 #include "shield/ads122c04_regs.hpp"
@@ -187,6 +189,20 @@ static void test_malformed_tables_are_invalid() {
     TEST_ASSERT_FALSE(AmplitudeTable().code_for_ma(1.0f, &code));
 }
 
+static void test_table_rejects_nonfinite_negative_and_null_without_mutation() {
+    TEST_ASSERT_FALSE(AmplitudeTable({{-1, 0}, {1, 10}}).valid());
+    TEST_ASSERT_FALSE(AmplitudeTable({{0, 0}, {INFINITY, 10}}).valid());
+    TEST_ASSERT_FALSE(AmplitudeTable({{NAN, 0}, {1, 10}}).valid());
+    const auto table = sample_table();
+    std::uint8_t code = 19;
+    for (float ma : {NAN, INFINITY, -INFINITY, -1.0f, 31.0f}) {
+        TEST_ASSERT_FALSE(table.code_for_ma(ma, &code));
+        TEST_ASSERT_EQUAL_UINT8(19, code);
+    }
+    TEST_ASSERT_FALSE(table.code_for_ma(1, nullptr));
+    TEST_ASSERT_FALSE(table.ma_for_code(10, nullptr));
+}
+
 // --- Board constants ---
 
 static void test_stim_out_divider_matches_schematic() {
@@ -236,6 +252,7 @@ int main() {
     RUN_TEST(test_table_interpolates_inside_measured_range);
     RUN_TEST(test_table_never_extrapolates);
     RUN_TEST(test_malformed_tables_are_invalid);
+    RUN_TEST(test_table_rejects_nonfinite_negative_and_null_without_mutation);
     RUN_TEST(test_stim_out_divider_matches_schematic);
     RUN_TEST(test_adc_address_collides_with_the_board_bus_but_pot_does_not);
     RUN_TEST(test_nominal_current_and_bench_cap);

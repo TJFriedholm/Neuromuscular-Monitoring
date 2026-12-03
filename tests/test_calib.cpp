@@ -1,6 +1,8 @@
 // Tests for calib::run -- Algorithm 2 as corrected by ADR-0003.
 
 #include <vector>
+#include <limits>
+#include <cmath>
 
 #include "calib/calib.hpp"
 #include "hal_mock/cmap_source.hpp"
@@ -102,7 +104,7 @@ static void test_plateau_applies_thirty_percent_margin() {
     TEST_ASSERT_FLOAT_WITHIN(0.01f, 1.3f * 35.0f, r.i_cal_ma);
 }
 
-static void test_margin_is_clamped_to_i_max() {
+static void test_margin_over_limit_fails_without_clamping() {
     Probe p;
     p.params.supramaximal_ma = 15.0f;
     p.params.t1_amplitude_mv = 2.0f;
@@ -112,8 +114,39 @@ static void test_margin_is_clamped_to_i_max() {
 
     const calib::Result r = calib::run(c, 5000.0f, nullptr, 0, measure, &p);
 
+    TEST_ASSERT_EQUAL(calib::Status::TargetOutOfRange, r.status);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, r.i_cal_ma);
+}
+
+static void test_invalid_ramp_never_measures() {
+    for (float step : {0.0f, -1.0f, std::numeric_limits<float>::infinity(),
+                       std::numeric_limits<float>::quiet_NaN()}) {
+        Probe p;
+        auto c = base_config(); c.i_step_ma = step;
+        const auto r = calib::run(c, 5000, nullptr, 0, measure, &p);
+        TEST_ASSERT_EQUAL(calib::Status::InvalidInput, r.status);
+        TEST_ASSERT_EQUAL_FLOAT(0, r.i_cal_ma);
+        TEST_ASSERT_TRUE(p.currents.empty());
+    }
+}
+
+static void test_nonfinite_impedance_and_response_fail() {
+    Probe p;
+    auto r = calib::run(base_config(), NAN, nullptr, 0, measure, &p);
+    TEST_ASSERT_EQUAL(calib::Status::BadImpedance, r.status);
+    TEST_ASSERT_TRUE(p.currents.empty());
+    p.flat = true; p.flat_value = INFINITY;
+    r = calib::run(base_config(), 5000, nullptr, 0, measure, &p);
+    TEST_ASSERT_EQUAL(calib::Status::InvalidInput, r.status);
+    TEST_ASSERT_EQUAL_FLOAT(0, r.i_cal_ma);
+}
+
+static void test_margin_exact_limit_is_accepted() {
+    Probe p; p.params.supramaximal_ma = 15; p.params.t1_amplitude_mv = 2;
+    auto c = base_config(); c.i_max_ma = c.margin * 20.0f;
+    const auto r = calib::run(c, 5000, nullptr, 0, measure, &p);
     TEST_ASSERT_EQUAL(calib::Status::Ok, r.status);
-    TEST_ASSERT_FLOAT_WITHIN(0.01f, 22.0f, r.i_cal_ma);
+    TEST_ASSERT_EQUAL_FLOAT(c.i_max_ma, r.i_cal_ma);
 }
 
 static void test_ramp_visits_expected_currents() {
@@ -170,7 +203,10 @@ int main() {
     RUN_TEST(test_no_response_at_any_current_reports_no_response);
     RUN_TEST(test_exhausting_the_ramp_is_not_success);
     RUN_TEST(test_plateau_applies_thirty_percent_margin);
-    RUN_TEST(test_margin_is_clamped_to_i_max);
+    RUN_TEST(test_margin_over_limit_fails_without_clamping);
+    RUN_TEST(test_invalid_ramp_never_measures);
+    RUN_TEST(test_nonfinite_impedance_and_response_fail);
+    RUN_TEST(test_margin_exact_limit_is_accepted);
     RUN_TEST(test_ramp_visits_expected_currents);
     RUN_TEST(test_impedance_below_range_rejects_before_stimulating);
     RUN_TEST(test_impedance_above_range_rejects_before_stimulating);

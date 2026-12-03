@@ -226,4 +226,14 @@ void on_click(lv_obj_t* obj, std::function<void()> fn) {
     on_event(obj, LV_EVENT_CLICKED, std::move(fn));
 }
 
+lv_obj_t* keypad_key(lv_obj_t* parent, char value) {
+    auto* key = button(parent, kTouchMin);
+    lv_obj_set_style_text_font(key, &plex_mono_46_medium, 0);
+    lv_obj_set_style_text_color(key, color::kText, 0);
+    lv_obj_set_style_text_letter_space(key, 0, 0);
+    if (value == '<') icon(key, Icon::Delete, color::kSoft, 44);
+    else { char text[] = {value, 0}; lv_label_set_text(lv_label_create(key), text); }
+    return key;
+}
+
 }  // namespace ui::w

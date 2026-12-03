@@ -1,5 +1,35 @@
 # NMT Device Firmware
 
+## Integrated workspace (2026-11-25)
+
+This is the integrated copy. Read `README_INTEGRATION.md` and ADR-0016 for the
+current build boundaries; `validation/RESULTS.md` records actual merge validation.
+Historical status and build examples below describe Tyler's base revision.
+`firmware/` now has separate SIMULATION and REAL_DIAGNOSTICS_NO_STIM modes.
+Neither links acquisition or stimulation implementations. The default standalone
+bench links acquisition only. `shield` is pure definitions/math;
+`shield_acquisition` and `shield_stimulation` are separate components.
+`nmt_board` shares GPIO46/47 LOW then VO4-at-3.3-V initialization across all
+three board applications; any initialization failure stops startup.
+Keep the existing diagnostic profiles and shutdown-last sequencing. Do not add
+clinical live EMG display integration in the existing firmware modes. Acquisition hardening is documented
+in `docs/EMG_ACQUISITION.md`; its timing/ownership behavior still needs later
+hardware verification. A separately authorized `verification/` NO-STIM app
+adds touchscreen Test 14 recording; see `docs/VERIFICATION_INTERFACE.md`.
+Its earlier separately authorized restyle added real Live Signal preview using
+the same acquisition path and presentation-only assets.
+The latest authorized source is the two-tab PC-supervised prototype, with
+separate REAL_NO_STIM and DEMO builds and host-side Test 14 setup/logging;
+see `docs/PC_SUPERVISED_PROTOTYPE.md` and ADR-0017. The tested acquisition and
+recorder implementations remain unchanged. Demo uses Tyler's simulated device
+only; real mode never falls back to simulation. Both exclude physical stimulation.
+Existing firmware simulation/diagnostic dependency boundaries remain unchanged.
+The separately authorized real Verification Monitor now has local Start Preview
+without Test 14 metadata/logger requirements; see `docs/MONITOR_PREVIEW.md`.
+Preview remains separate from recording and cannot clear a check-only latch.
+Preserve the correction
+guard and the frozen SDK/component/configuration versions.
+
 Firmware for a neuromuscular monitoring (NMT) device that measures neuromuscular
 blockade using Train-of-Four (TOF) stimulation and surface EMG (CMAP) recording
 via periorbital electrodes. Medical device software developed with IEC 62304 in

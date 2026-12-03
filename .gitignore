@@ -10,3 +10,7 @@ firmware/sdkconfig.old
 bench/sdkconfig
 bench/sdkconfig.old
 bench/build-stim/
+**/build-*/
+**/__pycache__/
+.cache/
+bench/managed_components/

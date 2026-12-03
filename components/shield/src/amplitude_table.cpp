@@ -9,6 +9,11 @@ AmplitudeTable::AmplitudeTable(std::vector<AmplitudePoint> points) {
     if (points.size() < 2) {
         return;
     }
+    for (const auto& point : points) {
+        if (!std::isfinite(point.ma) || point.ma < 0.0f) {
+            return;
+        }
+    }
     for (std::size_t i = 1; i < points.size(); ++i) {
         if (!(points[i].ma > points[i - 1].ma) || points[i].code <= points[i - 1].code) {
             return;
@@ -18,7 +23,8 @@ AmplitudeTable::AmplitudeTable(std::vector<AmplitudePoint> points) {
 }
 
 bool AmplitudeTable::code_for_ma(float ma, std::uint8_t* code) const {
-    if (!valid() || !(ma >= points_.front().ma && ma <= points_.back().ma)) {
+    if (code == nullptr || !std::isfinite(ma) || !valid() ||
+        !(ma >= points_.front().ma && ma <= points_.back().ma)) {
         return false;
     }
     for (std::size_t i = 1; i < points_.size(); ++i) {
@@ -35,7 +41,7 @@ bool AmplitudeTable::code_for_ma(float ma, std::uint8_t* code) const {
 }
 
 bool AmplitudeTable::ma_for_code(std::uint8_t code, float* ma) const {
-    if (!valid() || code < points_.front().code || code > points_.back().code) {
+    if (ma == nullptr || !valid() || code < points_.front().code || code > points_.back().code) {
         return false;
     }
     for (std::size_t i = 1; i < points_.size(); ++i) {

@@ -193,7 +193,11 @@ void SimDevice::calibrate() {
             sm_.handle(Event::CalibrationFailed, safety::FaultCause::CalibrationNoResponse);
             break;
         case calib::Status::NoPlateau:
+        case calib::Status::TargetOutOfRange:
             sm_.handle(Event::CalibrationFailed, safety::FaultCause::CalibrationNoPlateau);
+            break;
+        case calib::Status::InvalidInput:
+            sm_.handle(Event::CalibrationFailed, safety::FaultCause::Internal);
             break;
         case calib::Status::BadImpedance:
             sm_.handle(Event::FaultRaised, safety::FaultCause::Impedance);

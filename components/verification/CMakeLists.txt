@@ -1,0 +1,7 @@
+if(ESP_PLATFORM)
+    idf_component_register(SRCS "src/test14.cpp" "src/presentation.cpp" "src/pc_link.cpp" INCLUDE_DIRS "include")
+else()
+    add_library(nmt_verification STATIC src/test14.cpp src/presentation.cpp src/pc_link.cpp)
+    target_include_directories(nmt_verification PUBLIC include)
+    target_compile_features(nmt_verification PUBLIC cxx_std_17)
+endif()
