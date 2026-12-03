@@ -10,3 +10,7 @@ firmware/sdkconfig.old
 bench/sdkconfig
 bench/sdkconfig.old
 bench/build-stim/
+# Python environment for the Test 21 reference (tests/reference/requirements.txt)
+tests/reference/.venv/
+verification-results/
+tests/build-verification/

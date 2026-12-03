@@ -6,7 +6,7 @@ bool MockStimulator::set_amplitude_ma(float ma) {
     if (faulted_) {
         return false;
     }
-    if (!(ma >= hal::kCurrentMinMa && ma <= hal::kCurrentMaxMa)) {
+    if (!hal::current_in_range(ma)) {
         return false;
     }
     amplitude_ma_ = ma;

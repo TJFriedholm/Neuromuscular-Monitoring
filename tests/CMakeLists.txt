@@ -38,3 +38,16 @@ nmt_add_test(test_hal_mock          nmt_hal_mock nmt_tof)
 nmt_add_test(test_ui_model          nmt_ui_model)
 nmt_add_test(test_ui_settings       nmt_ui_model)
 nmt_add_test(test_shield            nmt_shield)
+
+# ---- Verification Plan Rev 3, Block A (Tests 19, 21, 22) -------------------
+# Labelled so they can be run, and reported, on their own:
+#   ctest --test-dir tests/build -L verification
+# tests/run_verification_block_a.sh does that and saves the evidence.
+nmt_add_test(test_v19_current_range     nmt_hal_mock nmt_shield)
+nmt_add_test(test_v21_tof_reference     nmt_tof)
+nmt_add_test(test_v22_state_transitions nmt_safety)
+target_compile_definitions(test_v21_tof_reference PRIVATE
+    NMT_TOF_REFERENCE_CSV="${CMAKE_CURRENT_SOURCE_DIR}/reference/tof_reference_vectors.csv")
+set_tests_properties(test_v19_current_range PROPERTIES LABELS "verification;test19")
+set_tests_properties(test_v21_tof_reference PROPERTIES LABELS "verification;test21")
+set_tests_properties(test_v22_state_transitions PROPERTIES LABELS "verification;test22")

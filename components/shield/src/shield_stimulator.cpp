@@ -63,7 +63,7 @@ bool ShieldStimulator::set_amplitude_ma(float ma) {
     if (faulted_) {
         return false;
     }
-    if (!(ma >= hal::kCurrentMinMa && ma <= hal::kCurrentMaxMa)) {
+    if (!hal::current_in_range(ma)) {
         return false;
     }
     std::uint8_t code = 0;

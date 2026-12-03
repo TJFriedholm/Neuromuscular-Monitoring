@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Reference implementation of the TOF count and ratio, and the generator for the
+Verification Plan Rev 3 Test 21 reference vectors.
+
+Written from the specification, not from the C++:
+  - Design Specifications Rev 1, section 5.7.11, Algorithm 1 (TOF Ratio Calculation)
+  - as amended by docs/adr/0004-tof-ratio-validity-and-no-clamp.md:
+      * the ratio carries a validity flag instead of being set to 0 when it
+        cannot be computed;
+      * the ratio is not clamped to [0, 1];
+      * theta is in millivolts.
+    plus one guard ADR-0004 implies: T1 must be > 0 for T4/T1 to mean anything.
+
+Algorithm 1, amended:
+    detected[i] = A[i] > theta            (strictly greater; NaN is never detected)
+    count       = number of detected[i]   (position-independent, 0..4)
+    if detected[1] and detected[4] and A[1] > 0:
+        ratio = A[4] / A[1], valid
+    else:
+        ratio undefined (NaN), not valid
+
+Amplitudes and theta are float32, as on the device, so a comparison exactly at
+the threshold resolves identically here and in the firmware. The ratio is
+computed in float64; the Test 21 tolerance (0.001) absorbs the float32 rounding
+on the device.
+
+Usage (from the repository root):
+    tests/reference/.venv/bin/python tests/reference/tof_reference.py
+writes tests/reference/tof_reference_vectors.csv. The output is deterministic
+(fixed seed): rerunning it must reproduce the committed file byte for byte.
+"""
+
+import csv
+import io
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+
+SEED = 4801
+OUT = Path(__file__).with_name("tof_reference_vectors.csv")
+
+f32 = np.float32
+
+
+def reference(amps, theta):
+    """amps: four float32 amplitudes T1..T4 in mV. theta: float32, mV.
+    Returns (count, ratio_valid, ratio, detected)."""
+    detected = [bool(a > theta) for a in amps]
+    count = sum(detected)
+    if detected[0] and detected[3] and amps[0] > f32(0):
+        return count, True, float(amps[3]) / float(amps[0]), detected
+    return count, False, math.nan, detected
+
+
+def vectors():
+    """Yields (category, theta, [t1, t2, t3, t4]) with float32 values."""
+    rng = np.random.default_rng(SEED)
+
+    # 1. Ratio sweep 0.00 .. 1.10 in steps of 0.01, T1 = 2 mV. The lowest few
+    #    put T4 at or under theta, so they also exercise the validity gate.
+    theta = f32(0.05)
+    t1 = f32(2.0)
+    for k in range(111):
+        r = k / 100.0
+        t4 = f32(r * float(t1))
+        t2 = f32(float(t1) + (float(t4) - float(t1)) / 3.0)
+        t3 = f32(float(t1) + 2.0 * (float(t4) - float(t1)) / 3.0)
+        yield "ratio_sweep", theta, [t1, t2, t3, t4]
+
+    # 2. Every detection pattern (16) at three thresholds: count 0..4 in every
+    #    position, including patterns real fade never produces (e.g. T2 only).
+    for theta in (f32(0.02), f32(0.10), f32(0.60)):
+        above = f32(3.0 * float(theta))
+        below = f32(0.5 * float(theta))
+        for mask in range(16):
+            amps = [above if mask & (1 << i) else below for i in range(4)]
+            yield "count_pattern", theta, amps
+
+    # 3. Exactly at the threshold, and one float32 step either side, in each
+    #    position, with the other three well above.
+    for theta in (f32(0.05), f32(0.30)):
+        well_above = f32(10.0 * float(theta))
+        for pos in range(4):
+            for a in (theta,
+                      np.nextafter(theta, f32(np.inf), dtype=f32),
+                      np.nextafter(theta, f32(-np.inf), dtype=f32)):
+                amps = [well_above] * 4
+                amps[pos] = f32(a)
+                yield "threshold_edge", theta, amps
+
+    # 4. Invalid inputs.
+    theta = f32(0.05)
+    ok = f32(1.0)
+    nan, inf = f32(np.nan), f32(np.inf)
+    for pos in range(4):
+        amps = [ok] * 4
+        amps[pos] = nan
+        yield "invalid_nan", theta, amps
+    for pos in range(4):
+        amps = [ok] * 4
+        amps[pos] = f32(-1.0)
+        yield "invalid_negative", theta, amps
+    yield "invalid_zero_t1", f32(-0.1), [f32(0.0), ok, ok, ok]
+    yield "invalid_zero_t1", theta, [f32(0.0), ok, ok, ok]
+    yield "invalid_all_zero", theta, [f32(0.0)] * 4
+    yield "invalid_inf", theta, [ok, ok, ok, inf]
+    yield "invalid_inf", theta, [inf, ok, ok, ok]
+    yield "invalid_nan_theta", nan, [ok] * 4
+    yield "invalid_negative_theta", f32(-0.5), [f32(-0.2), f32(-0.3), f32(-0.4), f32(-0.1)]
+
+    # 5. Random: amplitudes 0..10 mV, thresholds 0.02..0.60 mV.
+    for _ in range(100):
+        theta = f32(rng.uniform(0.02, 0.60))
+        amps = [f32(x) for x in rng.uniform(0.0, 10.0, size=4)]
+        yield "random", theta, amps
+
+
+def fmt(x):
+    """float32 -> text that strtof() turns back into the same float32."""
+    x = float(x)
+    if math.isnan(x):
+        return "nan"
+    if math.isinf(x):
+        return "inf" if x > 0 else "-inf"
+    return f"{x:.9g}"
+
+
+def main():
+    buf = io.StringIO()
+    buf.write("# Verification Plan Rev 3, Test 21: TOF reference vectors.\n")
+    buf.write("# Generated by tests/reference/tof_reference.py; do not edit by hand.\n")
+    buf.write(f"# seed={SEED} numpy={np.__version__}\n")
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(["id", "category", "theta_mv", "t1_mv", "t2_mv", "t3_mv", "t4_mv",
+                "count", "ratio_valid", "ratio", "detected"])
+    n = 0
+    for n, (cat, theta, amps) in enumerate(vectors(), start=1):
+        count, valid, ratio, det = reference(amps, theta)
+        w.writerow([n, cat, fmt(theta), *(fmt(a) for a in amps), count,
+                    int(valid), f"{ratio:.17g}" if valid else "nan",
+                    "".join("1" if d else "0" for d in det)])
+    OUT.write_text(buf.getvalue())
+    print(f"wrote {n} vectors to {OUT}")
+    return 0 if n >= 200 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

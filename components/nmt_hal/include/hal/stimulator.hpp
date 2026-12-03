@@ -20,6 +20,12 @@ namespace hal {
 inline constexpr float kCurrentMinMa = 0.0f;
 inline constexpr float kCurrentMaxMa = 30.0f;
 
+// The one range check every IStimulator applies before touching hardware.
+// Inclusive at both ends; NaN is out of range. Verification Plan Test 19.
+constexpr bool current_in_range(float ma) {
+    return ma >= kCurrentMinMa && ma <= kCurrentMaxMa;
+}
+
 // Pulse width bounds, §5.1.2.
 inline constexpr std::uint32_t kPulseWidthMinUs = 200;
 inline constexpr std::uint32_t kPulseWidthMaxUs = 300;

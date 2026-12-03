@@ -145,7 +145,9 @@ firmware/     ESP-IDF project for the ESP32-P4 (currently the demo build)
 bench/        ESP-IDF bench firmware: serial commands that exercise each shield
               driver on its own. No UI, no clinical logic. Dummy loads only.
 sim/          desktop LVGL simulator using SDL2
-tests/        host unit tests (Unity 2.6.0, vendored in tests/vendor/unity)
+tests/        host unit tests (Unity 2.6.0, vendored in tests/vendor/unity);
+              test_v19/21/22 are verification tests; reference/ holds the
+              Test 21 Python reference (NumPy, own .venv) and its vectors
 docs/adr/     architecture decision records
 ```
 
@@ -250,7 +252,7 @@ validated in MATLAB first, then ported to C++. MATLAB exports golden test vector
 
 - Done: `tof`, `calib`, `safety` (fault latch + TOF state machine),
   `nmt_hal` interfaces, `hal_mock`, `ui` (Monitor, Signal, Menu and settings
-  pages, keypad entry, Fault), SDL simulator. 124 host unit tests passing.
+  pages, keypad entry, Fault), SDL simulator. 135 host unit tests passing, including Verification Plan Rev 3 Block A (Tests 19, 21, 22; label `verification`, evidence via `tests/run_verification_block_a.sh`).
   Demo firmware runs on the board (2026-10-26). Shield drivers and bench
   firmware written and built (2026-11-18), not yet run on the shield.
 - Open:
