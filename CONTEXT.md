@@ -57,6 +57,13 @@ an absolute test in mV against a fixed threshold, not a comparison against T1.
 The fixed peak-to-peak amplitude in mV above which a twitch counts as detectable.
 Denoted θ. A response-side quantity — it is never expressed in mA.
 
+**Response Window**:
+The span after a stimulus in which its CMAP is measured: peak-to-peak from 3 to
+20 ms, after the first 3 ms are blanked for the stimulus artifact (ADR-0024,
+provisional). A window with a missing or clipped sample is invalid, never a
+zero response.
+_Avoid_: CMAP window (ambiguous with the CMAP itself)
+
 **Baseline Offset**:
 The mean of the EMG signal recorded with no stimulation, subtracted from samples
 before amplitudes are measured. Removes DC offset; unrelated to blockade.
@@ -94,6 +101,12 @@ value, because 0.0 is a legitimate ratio (profound fade) and cannot double as
 **Electrode Impedance**:
 Skin-to-electrode impedance in ohms, measured continuously. Clinically acceptable
 range is 500 Ω to 50 kΩ; outside it, recordings are untrustworthy.
+Not measured in the V1.0 build (ADR-0021); shown as "not measured".
+
+**Operator Electrode Confirmation**:
+In a build with no impedance measurement, the on-screen "Electrodes placed and
+checked" press that passes the CheckElectrodes step instead of a measurement
+(ADR-0021, ADR-0024). It is a person's statement, not a check by the device.
 
 **Fault**:
 A condition in which stimulation must stop, the high-voltage stage must be

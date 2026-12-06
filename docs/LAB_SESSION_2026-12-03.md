@@ -90,3 +90,63 @@ sample 1289, a 1 ms gap). Known before this session.
 2. Gain: done (ADR-0020).
 3. Confirm the IDEAL 61-337 resistance accuracy for the reference uncertainty.
 4. Commit the defect fixes above with host tests for the logger changes.
+
+## Stimulation bring-up (evening, supervised)
+
+First stimulation on the shield. Resistive dummy load only, no person.
+Wiring and safety notes: [hardware/STIM_BENCH_WIRING.md](hardware/STIM_BENCH_WIRING.md);
+schematic now in `docs/hardware/`. Raw log and points (gitignored):
+`verification-results/2026-12-03-stim/` (`session.log`, `table-points.csv`).
+
+- Firmware: stimulating bench (`bench/build-stim`), ELF `97db82bd…5c22`, code cap 21.
+- Load: 974 Ω (nominal 1 kΩ, 1 W), CN1 pin 1 (STIM_OUT) to CN1 pin 2 (ISO_GND).
+  Meter IDEAL 61-337.
+- Scope: R&S RTB24, Ch1 1:1 Pomona minigrabber lead, red CN1 1, black CN1 2
+  (no differential probe; ISO_GND earthed through the scope, accepted for
+  dummy-load work). Ch2 on Waveshare pin "46" was used as the trigger; its trace
+  could not be displayed (scope setting not found). Later pulses triggered on Ch1.
+- Rails (meter, to ISO_GND, USB power): TP9 **74.5 V**, TP7 −15.02 V,
+  TP5 5.00 V, TP6 3.226 V.
+
+### Findings
+
+1. **Idle DC current: 0.418 V across 974 Ω = 0.43 mA** with output disabled
+   and pot code 0 (meter; scope Vp+ 490 mV with 150 mV p-p noise agrees).
+   Likely the PA441's input offset through the Howland network (about 6 mV
+   would give it); not confirmed. Harmless into a resistor; **on a person it is
+   a continuous DC current between the stimulating electrodes, far above what
+   medical-device standards allow. The device must not be connected to a
+   person.** Rev 2 input: DC blocking or an output disconnect.
+2. **+80 V rail at 74.5 V** (−6.9 % of 80 V). Test 16A's ±5 % would fail.
+   Cause not known (USB supply, feedback resistors, meter). To investigate
+   before Test 16A, including with the intended 5 V supply.
+3. **Pulse edges are slow:** rise 20.0 µs, fall 21.4 µs (10–90 %), flat top.
+   Width at 50 % 248.0 µs for a 250 µs command (code 5).
+4. **The fire signal reaches the shield** (GPIO46/47 → J1 35/37 → ISO7720 →
+   switch and pot): current pulses delivered at every non-zero code.
+
+### Current table (250 µs, 974 Ω, Amplitude = top − base on the scope)
+
+| Code | Amplitude (V) | Current (mA) |
+|---|---|---|
+| 5 | 1.362 | 1.398 |
+| 10 | 2.6166 | 2.686 |
+| 15 | 3.949 | 4.054 |
+| 21 | 5.6154 | 5.765 |
+
+Least-squares line: **0.2733 mA per code**, intercept −0.008 mA, R² = 0.9995;
+largest residual +2.9 % (code 5). Design estimate was 0.230 mA per code
+(+19 % measured). Code 21 is 5.8 mA, not the nominal 4.9 mA.
+Projected (not measured) codes: 10 mA ≈ 37, 20 mA ≈ 73, 30 mA ≈ 110.
+
+These points are development data entered by hand from the scope's
+measurements; no scope export files were saved, so they are not yet a
+`tools/bench_evidence.py` calibration record. Before raising the cap, repeat
+with saved scope exports through `bench_evidence.py observe`.
+
+### Next
+
+1. Team decision and ADR on raising `kBenchMaxPulseCode` in steps (summary §3.2).
+2. Investigate the 0.43 mA idle current and the 74.5 V rail.
+3. Get the Ch2 trace displaying (needed for Tests 17 and 18).
+4. Test 13 needs a 2 kΩ load rated ≥ 2 W (stuck-on fault at 30 mA = 1.8 W).

@@ -66,8 +66,16 @@ void present_state(const MonitorInput& in, MonitorView& v) {
         put(v.next, "");
     }
 
-    put(v.electrodes, in.impedance_ok ? "Electrodes OK" : "Check electrodes");
-    v.electrodes_tone = in.impedance_ok ? Tone::Good : Tone::Alert;
+    if (!in.impedance_measured) {
+        // Nothing was measured, so nothing is claimed (ADR-0021).
+        put(v.electrodes, "Electrodes: not measured");
+        v.electrodes_tone = Tone::Muted;
+    } else {
+        put(v.electrodes, in.impedance_ok ? "Electrodes OK" : "Check electrodes");
+        v.electrodes_tone = in.impedance_ok ? Tone::Good : Tone::Alert;
+    }
+    v.show_confirm_electrodes =
+        in.state == safety::State::CheckElectrodes && in.electrodes_need_confirmation;
 
     const bool running = !idle && !fault;
     v.start_enabled = !running;

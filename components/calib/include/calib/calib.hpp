@@ -54,6 +54,13 @@ struct Config {
 
     float impedance_min_ohm = 500.0f;
     float impedance_max_ohm = 50000.0f;
+
+    // Skips the impedance gate, and ignores the impedance argument, because
+    // the operator has confirmed the electrodes on screen instead. Only for a
+    // build with no impedance measurement (ADR-0021); the combined device
+    // firmware is the one caller that sets it (ADR-0024). Default false: the
+    // 500 ohm - 50 kohm window is enforced.
+    bool impedance_checked_by_operator = false;
 };
 
 struct Result {
@@ -70,6 +77,8 @@ struct Result {
 // millivolts, baseline already removed. ctx is passed through untouched.
 using MeasureFn = float (*)(float current_ma, void* ctx);
 
+// impedance_ohm is checked against the window unless
+// cfg.impedance_checked_by_operator is set, in which case it is not used.
 // baseline_samples/n may be nullptr/0, in which case baseline_mv is 0.
 // Nonzero n requires finite samples. Invalid configuration/response fails with
 // InvalidInput; an unachievable margin fails with TargetOutOfRange and zero

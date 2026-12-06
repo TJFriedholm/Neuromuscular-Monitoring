@@ -28,6 +28,9 @@ lv_obj_t* make_trace(lv_obj_t* parent, lv_chart_series_t** series) {
 
 void MonitorPage::create(lv_obj_t* body, App& app) {
     root = page(body, 20);
+    // 6 px at the top, not 20: with the 116 px EMG strip this leaves 58 px
+    // (5 mm, §5.2.3) between the strip and the footer buttons (Test 32).
+    lv_obj_set_style_pad_top(root, 6, 0);
     lv_obj_set_flex_flow(root, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_pad_row(root, 20, 0);
 
@@ -98,7 +101,7 @@ void MonitorPage::create(lv_obj_t* body, App& app) {
 
     // EMG strip. The whole strip is the button into the Signal page.
     lv_obj_t* strip = button(root, 0);
-    lv_obj_set_size(strip, lv_pct(100), 124);
+    lv_obj_set_size(strip, lv_pct(100), kTouchMin);
     lv_obj_set_style_bg_color(strip, color::kPanel, 0);
     lv_obj_set_style_text_color(strip, color::kMuted, 0);
     lv_obj_set_style_text_font(strip, &plex_sans_32, 0);

@@ -212,6 +212,9 @@ lv_obj_t* button(lv_obj_t* parent, int32_t width) {
 }
 
 void on_event(lv_obj_t* obj, lv_event_code_t code, std::function<void()> fn) {
+    // Marks a touch target for the Test 32 geometry export (ui/geometry.hpp,
+    // ui::kTouchTargetFlag).
+    if (code != LV_EVENT_DELETE) lv_obj_add_flag(obj, LV_OBJ_FLAG_USER_1);
     // Owned by the object: freed when LVGL deletes it.
     auto* held = new std::function<void()>(std::move(fn));
     lv_obj_add_event_cb(

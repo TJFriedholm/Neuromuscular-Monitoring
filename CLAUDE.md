@@ -6,7 +6,10 @@ This is the integrated copy. Read `README_INTEGRATION.md` and ADR-0017 for the
 current build boundaries; `validation/RESULTS.md` records actual merge validation.
 Historical status and build examples below describe Tyler's base revision.
 `firmware/` now has separate SIMULATION and REAL_DIAGNOSTICS_NO_STIM modes.
-Neither links acquisition or stimulation implementations. The default standalone
+Neither links acquisition or stimulation implementations. A third mode,
+**DEVICE_STIM** (ADR-0024, `docs/DEVICE_STIM.md`), is the combined device:
+UI, real stimulation and real EMG through `nmt_device`; only in
+`firmware/build-device`; dummy loads and a signal generator only. The default standalone
 bench links acquisition only. `shield` is pure definitions/math;
 `shield_acquisition` and `shield_stimulation` are separate components.
 `nmt_board` shares GPIO46/47 LOW then VO4-at-3.3-V initialization across all
@@ -96,7 +99,10 @@ Do not change clinical behavior without either matching the spec or writing an A
   watchdogs (ADR-0012)
 - Isolation: ISO1640 (I²C) + ISO7720**F** (PULSE, ENABLE; default-low outputs);
   REC5A-0505SW/H2 makes ISO_5V, 2 kVDC functional isolation only
-- Impedance: no lead-off detection. Estimated from STIM_OUT (divider into ADC
+- Impedance: **out of scope for this build (ADR-0021)**: no measurement, no
+  alarm; Tests 15 and 25 reported FAIL (not performed); the combined firmware
+  shows "Electrodes: not measured". Future versions will add it. Original
+  proposal, deferred: no lead-off detection. Estimated from STIM_OUT (divider into ADC
   AIN2) and the commanded current, once per train, **stimulating electrodes only**
   (ADR-0014, proposed). Window 500 Ω – 50 kΩ; the source saturates above ≈ 2.6 kΩ
   at 30 mA
@@ -178,9 +184,12 @@ components/   tof, calib, safety, nmt_hal, hal_mock, ui,
               ShieldStimulator; only the opt-in stim bench may link it),
               nmt_board (GPIO46/47 low, then VO4), nmt_bench_diag,
               ui_presentation (shared styling, fonts, widgets), verification
-              (Test 14 recorder, PC link, preview)
-firmware/     ESP-IDF display firmware: SIMULATION (default) or
-              REAL_DIAGNOSTICS_NO_STIM (ADR-0017)
+              (Test 14 recorder, PC link, preview), cmap (response
+              peak-to-peak around one pulse), nmt_device (hardware-backed
+              ui::Controller, measured mA -> code table capped at 89)
+firmware/     ESP-IDF display firmware: SIMULATION (default),
+              REAL_DIAGNOSTICS_NO_STIM (ADR-0017) or DEVICE_STIM (ADR-0024,
+              firmware/build-device only; main/device_main.cpp)
 verification/ ESP-IDF two-tab Monitor/Verification app: REAL_NO_STIM or DEMO
               (ADR-0018); Test 14 with the PC logger
 tools/        PC logger, bench evidence and build-validation scripts (Python)
@@ -240,6 +249,17 @@ logic driven by `sim_device`, as the simulator is. Both its modes exclude
 per mode (README_INTEGRATION.md has the diagnostic profiles). The bench keys (B, I, F, A) are typed into the
 serial monitor.
 
+The combined device (stimulates; dummy loads only; `docs/DEVICE_STIM.md`):
+
+```
+idf.py -C firmware -B firmware/build-device -DNMT_FIRMWARE_MODE=DEVICE_STIM build
+idf.py -C firmware -B firmware/build-device -p /dev/cu.usbmodem5C931595651 flash monitor
+```
+
+CMake refuses DEVICE_STIM in any other build directory. Its sdkconfig is in
+`firmware/build-device/` and adds `firmware/sdkconfig.defaults.device`
+(task watchdog panic); the other modes are untouched.
+
 `bench/` is where the shield drivers run. Type `help` at the `bench>` prompt;
 the bring-up order is in the header of `bench/main/bench_main.cpp`. It has two
 builds:
@@ -295,11 +315,25 @@ validated in MATLAB first, then ported to C++. MATLAB exports golden test vector
 
 - Done: `tof`, `calib`, `safety` (fault latch + TOF state machine),
   `nmt_hal` interfaces, `hal_mock`, `ui` (Monitor, Signal, Menu and settings
-  pages, keypad entry, Fault), SDL simulator. 225 host unit test cases (23 programs) passing after the 2026-12-03 integration merge, including Verification Plan Rev 3 Block A (Tests 19, 21, 22; label `verification`, evidence via `tests/run_verification_block_a.sh`).
+  pages, keypad entry, Fault), SDL simulator. 300 host unit test cases (27 programs) passing after the 2026-12-04 combined-firmware, Test 20 and Test 26 work, including Verification Plan Rev 3 Block A (Tests 19, 21, 22; label `verification`, evidence via `tests/run_verification_block_a.sh`).
   Demo firmware runs on the board (2026-10-26). Shield drivers and bench
   firmware written and built (2026-11-18), not yet run on the shield.
+  Combined device firmware (DEVICE_STIM, ADR-0024) written and built
+  2026-12-04: `cmap`, `nmt_device`, the calib operator-check flag, UI
+  "Electrodes: not measured" and electrode confirmation; host-tested.
+  **First smoke test on the board (2026-12-04): stopped at step 3**: boot and
+  the fault path worked, but the EMG missed about 19 % of conversions, so
+  calibration faulted `EmgHardware` (`docs/LAB_SESSION_2026-12-04.md`). Fix
+  written, not yet run on the board: `RollingTrace` (the screen's EMG strip
+  copies only new samples, so the acquisition lock is held briefly). Also
+  added: health checked every 2 ms inside calibration and train waits
+  (`Config::health_poll_ms`, Test 26's 10 ms), Test 26 injection keys
+  1/2/3 (marker GPIO21) and Test 27 UI load key L (`docs/DEVICE_STIM.md`).
 - Open:
-  - θ (detection threshold, mV) and Δ (plateau threshold, mV) need bench values
+  - θ 0.30 mV and Δ 0.20 mV set from bench noise (ADR-0023), provisional:
+    re-derive from real CMAPs
+  - Response window 3–20 ms, blanking 0–3 ms, 20 ms baseline (`cmap`):
+    provisional
   - Signal quality indicator: required by §5.3.2/§5.3.3, undefined
   - PTC and DBS modes: required by §5.1.2, no algorithms specified
   - EMG DSP: 60 Hz notch + bandpass, MATLAB first
@@ -337,6 +371,6 @@ validated in MATLAB first, then ported to C++. MATLAB exports golden test vector
     after the rework before stimulating.
   - Shield test points as built: **TP1 = HOST_GND, TP2 = HOST_3V3**, the reverse
     of the schematic's labels (bench, 2026-11-24).
-  - Not yet written: impedance driver (`IImpedance`) waits on the bench table;
+  - Not written, by decision (ADR-0021): impedance driver (`IImpedance`);
     wiring the drivers into a device build waits on ADR-0006
 - Next: shield bring-up on the bench, remaining UI screens, CI

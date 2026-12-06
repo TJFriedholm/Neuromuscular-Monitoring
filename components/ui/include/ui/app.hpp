@@ -40,6 +40,11 @@ class App {
     // what actually changed.
     void show(const Snapshot& s);
 
+    // Covers the whole screen with a notice until its button is pressed: the
+    // combined device firmware's "dummy load only" warning (ADR-0024). Call
+    // once, after create().
+    void show_notice(const char* title, const char* text, const char* button_text);
+
     // Replaces the EMG trace with `n` samples in microvolts, oldest first.
     void set_trace(const std::int32_t* samples_uv, std::size_t n);
 

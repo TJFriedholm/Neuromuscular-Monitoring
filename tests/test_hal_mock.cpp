@@ -54,6 +54,21 @@ static void test_faulted_stimulator_refuses_everything() {
     TEST_ASSERT_FALSE(s.enable_output(true));
 }
 
+static void test_disabling_output_zeroes_amplitude() {
+    // As the real stimulator does: OUTPUT_ENABLE low, then the pot to 0.
+    hal_mock::MockStimulator s;
+    s.set_amplitude_ma(20.0f);
+    s.enable_output(true);
+    TEST_ASSERT_TRUE(s.enable_output(false));
+    TEST_ASSERT_FALSE(s.output_enabled());
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, s.amplitude_ma());
+    // Also when faulted: disabling is always allowed.
+    s.set_amplitude_ma(20.0f);
+    s.set_faulted(true);
+    TEST_ASSERT_TRUE(s.enable_output(false));
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, s.amplitude_ma());
+}
+
 // --- synthetic CMAP ---
 
 static void test_no_blockade_gives_flat_train_and_ratio_one() {
@@ -123,6 +138,7 @@ int main() {
     RUN_TEST(test_amplitude_above_thirty_milliamps_is_rejected);
     RUN_TEST(test_pulse_width_outside_spec_range_is_rejected);
     RUN_TEST(test_faulted_stimulator_refuses_everything);
+    RUN_TEST(test_disabling_output_zeroes_amplitude);
     RUN_TEST(test_no_blockade_gives_flat_train_and_ratio_one);
     RUN_TEST(test_fade_produces_expected_ratio);
     RUN_TEST(test_twitches_drop_out_in_reverse_order);

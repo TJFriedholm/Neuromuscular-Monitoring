@@ -26,14 +26,14 @@ much less reliability than 59 of 59.
 | 12 Stimulation current | 30 per setting, k = 3.355 | **5 per setting** (10, 20, 30 mA), k = **6.598** (95 % confidence, 99 % coverage) |
 | 13 Current vs load | 30 per load, k = 3.355 | **5 per load**, k = **6.598** |
 | 14 EMG amplitude | 30 one-second windows, k = 3.743 | **5 windows**, k = **10.220** (99 %, 99 %) |
-| 15 Impedance | 30 per resistor, k = 3.743 | **5 per resistor**, k = **10.220** |
+| 15 Impedance | 30 per resistor, k = 3.743 | **Not performed: FAIL, out of scope** (ADR-0021) |
 | 16A Rails | 30 per rail per condition, k = 3.355 | **5 per rail per condition**, k = **6.598** |
 | 17 Pulse width | 30 per setting, t = 1.699 | **5 per setting**, t = **2.132** (α = 0.10, two-sided) |
 | 18 Train timing | 30 trains, t = 2.045; 30/30 trains with 4 pulses | **5 trains**, t = **2.776** (α = 0.05, two-sided); 5/5 |
 | 20 Sampling rate | 30 ten-second windows, t = 1.699 | **5 windows**, t = **2.132** (α = 0.05, one-sided); 0 dropped in 5/5 |
 | 23 End-to-end ratio | 30 per level, t = 1.699 | **5 per level** (5 levels), t = **2.132** |
 | 24 Display latency | 30 cycles, t = 1.699; video on 5 | **5 cycles**, t = **2.132**; video on all 5 |
-| 25 Impedance warning | 59 per load | **5 per load** |
+| 25 Impedance warning | 59 per load | **Not performed: FAIL, out of scope** (ADR-0021) |
 | 26 Fault response | 59 per fault type | **5 per fault type** |
 | 27 Timing under load | 30 pulses, 30 trains, t = 2.045 | **5 pulses, 5 trains**, t = **2.776** |
 | 28 Watchdog / start-up | 59 power cycles + 59 hangs | **5 + 5** |

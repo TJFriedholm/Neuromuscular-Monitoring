@@ -131,7 +131,7 @@ runs.
 | Test | Blocked by |
 |---|---|
 | 14 | Section 2, item 1 (method vs noise) |
-| 15 Impedance accuracy, 25 Impedance warning | Impedance driver (`IImpedance`) not written; needs the raw impedance characterisation on the stim bench first |
+| 15 Impedance accuracy, 25 Impedance warning | **Out of scope for this build (ADR-0021):** not performed, reported FAIL; future versions |
 | 20 Sampling rate | The plan counts DRDY edges; DRDY is not wired out on the frozen shield. Needs a fixture or an approved deviation |
 | 23 End-to-end ratio, 24 Latency, 30 Display contents | No device build yet joins real acquisition, stimulation and the display (the stimulate → measure → show path) |
 | 26 Fault response, 28 Watchdog/safe start | Fault and hang injection hooks; the same joined device build |

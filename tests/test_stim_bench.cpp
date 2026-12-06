@@ -43,7 +43,7 @@ static void unsafe_requests_never_enable() {
         TEST_ASSERT_EQUAL(0,driver.enables); TEST_ASSERT_EQUAL(0,driver.sets);
     }
     Fake driver;
-    TEST_ASSERT_FALSE(bench_diag::sequence(driver,1,22,250,[] {}).ok);
+    TEST_ASSERT_FALSE(bench_diag::sequence(driver,1,shield::kBenchMaxPulseCode+1,250,[] {}).ok);
     TEST_ASSERT_FALSE(bench_diag::sequence(driver,1,10,301,[] {}).ok);
     driver.fault = true;
     TEST_ASSERT_FALSE(bench_diag::sequence(driver,1,10,250,[] {}).ok);

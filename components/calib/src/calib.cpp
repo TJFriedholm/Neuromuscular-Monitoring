@@ -45,8 +45,9 @@ Result run(const Config& cfg,
     out.baseline_mv = mean(baseline_samples, n);
     if (!std::isfinite(out.baseline_mv)) return out;
 
-    if (!std::isfinite(impedance_ohm) || impedance_ohm < cfg.impedance_min_ohm ||
-        impedance_ohm > cfg.impedance_max_ohm) {
+    if (!cfg.impedance_checked_by_operator &&
+        (!std::isfinite(impedance_ohm) || impedance_ohm < cfg.impedance_min_ohm ||
+         impedance_ohm > cfg.impedance_max_ohm)) {
         out.status = Status::BadImpedance;
         return out;
     }

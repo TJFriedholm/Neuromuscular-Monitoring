@@ -226,8 +226,11 @@ static void test_nominal_current_and_bench_cap() {
     TEST_ASSERT_FLOAT_WITHIN(1e-6f, 0.0f, nominal_ma_for_code(0));
     // Full-scale ideal command is ~60 mA: twice the board's 30 mA target.
     TEST_ASSERT_FLOAT_WITHIN(0.5f, 60.0f, nominal_ma_for_code(255));
-    // The bench cap stays well under the 30 mA maximum.
-    TEST_ASSERT_TRUE(nominal_ma_for_code(kBenchMaxPulseCode) < 5.0f);
+    // The bench cap (ADR-0022) never exceeds about 30 mA by the measured slope
+    // (0.5 mA allowance for the fit) nor by the nominal one.
+    // Measured at the cap: at or under the 30 mA maximum.
+    TEST_ASSERT_TRUE(kBenchMaxPulseCode <= 89);
+    TEST_ASSERT_TRUE(kBenchMaxPulseMeasuredMa <= hal::kCurrentMaxMa);
     TEST_ASSERT_TRUE(nominal_ma_for_code(kBenchMaxPulseCode) < hal::kCurrentMaxMa);
 }
 

@@ -81,7 +81,17 @@ class ElectrodesPage {
   private:
     lv_obj_t* card_ = nullptr;
     lv_obj_t* value_ = nullptr;
+    lv_obj_t* unit_ = nullptr;
     lv_obj_t* chip_ = nullptr;
+    lv_obj_t* note_ = nullptr;
+};
+
+// Replaces the Monitor page while CheckElectrodes waits for the operator
+// (ADR-0021): impedance is not measured, so a person confirms the electrodes.
+class ConfirmElectrodesPage {
+  public:
+    void create(lv_obj_t* body, App& app);
+    lv_obj_t* root = nullptr;
 };
 
 class AboutPage {

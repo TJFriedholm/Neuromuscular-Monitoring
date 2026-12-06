@@ -178,6 +178,43 @@ static void test_impedance_above_range_rejects_before_stimulating() {
     TEST_ASSERT_EQUAL_size_t(0, p.currents.size());
 }
 
+// --- operator-checked electrodes (ADR-0021, ADR-0024) ---
+
+static void test_default_config_does_not_skip_the_impedance_gate() {
+    TEST_ASSERT_FALSE(calib::Config{}.impedance_checked_by_operator);
+    Probe p;
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    TEST_ASSERT_EQUAL(calib::Status::BadImpedance,
+                      calib::run(base_config(), nan, nullptr, 0, measure, &p).status);
+    TEST_ASSERT_EQUAL(calib::Status::BadImpedance,
+                      calib::run(base_config(), 100.0f, nullptr, 0, measure, &p).status);
+    TEST_ASSERT_EQUAL_size_t(0, p.currents.size());
+}
+
+static void test_operator_check_skips_the_gate_without_an_impedance_value() {
+    Probe p;
+    p.params.supramaximal_ma = 20.0f;
+    calib::Config c = base_config();
+    c.impedance_checked_by_operator = true;
+    const calib::Result r =
+        calib::run(c, std::numeric_limits<float>::quiet_NaN(), nullptr, 0, measure, &p);
+    TEST_ASSERT_EQUAL(calib::Status::Ok, r.status);
+    // Plateau first seen at 25 mA (20 and 25 both give full amplitude).
+    TEST_ASSERT_FLOAT_WITHIN(0.01f, 1.3f * 25.0f, r.i_cal_ma);
+}
+
+static void test_operator_check_does_not_relax_anything_else() {
+    // The flag skips the impedance gate only: a bad config is still rejected.
+    Probe p;
+    calib::Config c = base_config();
+    c.impedance_checked_by_operator = true;
+    c.delta_mv = 0.0f;
+    TEST_ASSERT_EQUAL(calib::Status::InvalidInput,
+                      calib::run(c, std::numeric_limits<float>::quiet_NaN(), nullptr, 0, measure,
+                                 &p).status);
+    TEST_ASSERT_EQUAL_size_t(0, p.currents.size());
+}
+
 // --- baseline ---
 
 static void test_baseline_is_mean_of_samples() {
@@ -210,6 +247,9 @@ int main() {
     RUN_TEST(test_ramp_visits_expected_currents);
     RUN_TEST(test_impedance_below_range_rejects_before_stimulating);
     RUN_TEST(test_impedance_above_range_rejects_before_stimulating);
+    RUN_TEST(test_default_config_does_not_skip_the_impedance_gate);
+    RUN_TEST(test_operator_check_skips_the_gate_without_an_impedance_value);
+    RUN_TEST(test_operator_check_does_not_relax_anything_else);
     RUN_TEST(test_baseline_is_mean_of_samples);
     RUN_TEST(test_baseline_without_samples_is_zero);
     return UNITY_END();

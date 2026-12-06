@@ -25,6 +25,10 @@ struct App::Parts {
     ChoicePage choice;
     EntryPage entry;
     FaultPage fault;
+    ConfirmElectrodesPage confirm;
+
+    // Startup notice on the top layer; null until show_notice().
+    lv_obj_t* notice = nullptr;
 
     // Footer: one bar per kind of page, only one visible.
     lv_obj_t* home_bar;  // Monitor: START, STOP, Menu
@@ -43,6 +47,9 @@ App::App() : parts_(std::make_unique<Parts>()) {}
 App::~App() = default;
 
 namespace {
+
+// Keypad page footer buttons: (panel width 520 - kTouchGap) / 2.
+constexpr int32_t kEntryFooterButtonW = 231;
 
 lv_obj_t* bar(lv_obj_t* parent, int32_t height, lv_border_side_t side) {
     lv_obj_t* b = row(parent, kTouchGap);
@@ -114,6 +121,7 @@ void App::create(lv_obj_t* screen, Controller& c) {
     p.choice.create(body, *this);
     p.entry.create(body, *this);
     p.fault.create(body);
+    p.confirm.create(body, *this);
     // Pages all fill the body, on top of one another; show() makes exactly
     // one visible.
 
@@ -155,13 +163,15 @@ void App::create(lv_obj_t* screen, Controller& c) {
     spacer(p.back_bar);
     p.back_stop = stop_button(p.back_bar, c);
 
+    // Cancel and Enter sit together under the value panel, not under the
+    // keypad: three key rows leave no room for a 5 mm gap above a footer
+    // button (Test 32, §5.2.3). 2 x 231 + 58 fills the panel's 520 px width.
     p.entry_bar = footer_row(footer);
-    lv_obj_t* cancel = button(p.entry_bar, 240);
+    lv_obj_t* cancel = button(p.entry_bar, kEntryFooterButtonW);
     lv_obj_set_style_text_letter_space(cancel, 0, 0);
     lv_label_set_text(lv_label_create(cancel), "Cancel");
     on_click(cancel, [this] { go(entry_return_); });
-    spacer(p.entry_bar);
-    p.enter = button(p.entry_bar, 300);
+    p.enter = button(p.entry_bar, kEntryFooterButtonW);
     lv_obj_set_style_text_letter_space(p.enter, 0, 0);
     lv_obj_set_style_bg_color(p.enter, color::kCyan, 0);
     lv_obj_set_style_border_width(p.enter, 0, 0);
@@ -174,6 +184,7 @@ void App::create(lv_obj_t* screen, Controller& c) {
             go(entry_return_);
         }
     });
+    spacer(p.entry_bar);
 
     p.fault_bar = footer_row(footer);
     lv_obj_t* ack = button(p.fault_bar, 460);
@@ -232,13 +243,17 @@ void App::show(const Snapshot& s) {
     set_text(p.next, v.next);
     set_visible(p.next, v.next[0] != '\0');
 
-    // Body. A latched fault replaces whatever page was open.
+    // Body. A latched fault replaces whatever page was open, and so does the
+    // electrode confirmation (ADR-0021).
+    const bool confirm = !fault && v.show_confirm_electrodes;
+    if (confirm) page_ = Page::Monitor;
     const Page shown = fault ? Page::Monitor : page_;
     const bool tiles = shown == Page::Menu || shown == Page::Measurement ||
                        shown == Page::Stimulation || shown == Page::Alarms ||
                        shown == Page::Device;
     set_visible(p.fault.root, fault);
-    set_visible(p.monitor.root, !fault && shown == Page::Monitor);
+    set_visible(p.confirm.root, confirm);
+    set_visible(p.monitor.root, !fault && !confirm && shown == Page::Monitor);
     set_visible(p.signal.root, !fault && shown == Page::Signal);
     set_visible(p.tiles.root, !fault && tiles);
     set_visible(p.electrodes_page.root, !fault && shown == Page::Electrodes);
@@ -278,6 +293,41 @@ void App::show(const Snapshot& s) {
     set_visible(p.back_stop, running);
     set_text(p.back_label, title_of(parent_of(shown)));
     set_enabled(p.enter, shown == Page::Entry && check(entry_).valid);
+}
+
+void App::show_notice(const char* title, const char* text, const char* button_text) {
+    Parts& p = *parts_;
+    if (p.notice != nullptr) return;
+    // Full screen, on LVGL's top layer, so it covers the UI and takes every
+    // touch until dismissed.
+    lv_obj_t* n = box(lv_layer_top());
+    p.notice = n;
+    lv_obj_set_size(n, kScreenW, kHeaderH + kBodyH + kFooterH);
+    lv_obj_add_flag(n, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_color(n, lv_color_hex(0xFDF0EF), 0);
+    lv_obj_set_style_bg_opa(n, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(n, color::kRed, 0);
+    lv_obj_set_style_border_width(n, 12, 0);
+    lv_obj_set_style_pad_hor(n, 64, 0);
+    lv_obj_set_style_pad_ver(n, 48, 0);
+    lv_obj_set_flex_flow(n, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(n, 28, 0);
+    lv_obj_t* t = label(n, &plex_sans_77_bold, color::kRed, title);
+    lv_obj_set_width(t, lv_pct(100));
+    lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_t* b = label(n, &plex_sans_32, lv_color_hex(0x4A2522), text);
+    lv_obj_set_width(b, lv_pct(100));
+    lv_label_set_long_mode(b, LV_LABEL_LONG_MODE_WRAP);
+    spacer(n);
+    lv_obj_t* ok = button(n, 720);
+    lv_obj_set_style_bg_color(ok, color::kRed, 0);
+    lv_obj_set_style_border_width(ok, 0, 0);
+    lv_obj_set_style_text_color(ok, color::kWhite, 0);
+    lv_obj_set_style_text_letter_space(ok, 0, 0);
+    lv_label_set_text(lv_label_create(ok), button_text);
+    on_click(ok, [this] {
+        lv_obj_add_flag(parts_->notice, LV_OBJ_FLAG_HIDDEN);
+    });
 }
 
 void App::set_trace(const std::int32_t* samples_uv, std::size_t n) {

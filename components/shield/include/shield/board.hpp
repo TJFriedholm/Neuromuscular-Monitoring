@@ -116,9 +116,13 @@ inline constexpr float kStimOutDivider = 22.1f / (499.0f + 499.0f + 22.1f);
 // loading. Use the bench table (AmplitudeTable) for anything real.
 inline constexpr float kNominalMaPerVolt = 18.25f;
 
-// Until a measured table exists, the bench refuses pot codes above this for
-// pulses. Code 21 is about 4.9 mA nominal.
-inline constexpr std::uint8_t kBenchMaxPulseCode = 21;
+// The bench refuses pot codes above this for pulses (ADR-0022): 21 until
+// 2026-12-03, 110 briefly, then 89. MEASURED on this board into 973 ohm,
+// 250 us (2026-12-04): current rises slightly faster than linear, code 89 =
+// 29.86 mA, so code 90 would exceed the 30 mA maximum. Code 110 would be
+// about 40 mA.
+inline constexpr std::uint8_t kBenchMaxPulseCode = 89;
+inline constexpr float kBenchMaxPulseMeasuredMa = 29.86f;
 
 constexpr float nominal_ma_for_code(std::uint8_t code) {
     return ad5241::stim_level_volts(code) * kNominalMaPerVolt;

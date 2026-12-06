@@ -25,6 +25,12 @@ inline constexpr float kBarFullScaleMv = 2.2f;
 struct MonitorInput {
     safety::State state = safety::State::Idle;
     bool impedance_ok = true;
+    // False in a build with no impedance measurement (ADR-0021): the header
+    // then says so, neutrally, and impedance_ok is not used.
+    bool impedance_measured = true;
+    // True while CheckElectrodes waits for the operator to confirm the
+    // electrodes on screen instead of a measurement (ADR-0021, ADR-0024).
+    bool electrodes_need_confirmation = false;
 
     // False until the first Train-of-Four since START has been computed.
     bool has_measurement = false;
@@ -40,8 +46,12 @@ struct MonitorView {
     char state[16];
     Tone state_tone;
 
-    char electrodes[20];
+    char electrodes[32];
     Tone electrodes_tone;
+
+    // Show the "Electrodes placed and checked" confirmation in place of the
+    // Monitor page's measurements.
+    bool show_confirm_electrodes;
 
     // Empty while calibrating, when nothing useful can be said. Sized for any
     // int, so GCC can prove "Next %d s" never truncates.

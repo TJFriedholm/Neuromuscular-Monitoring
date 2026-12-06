@@ -29,6 +29,10 @@ bool MockStimulator::enable_output(bool on) {
         return false;
     }
     output_ = on;
+    if (!on) {
+        // Disabled means the pot at zero too (hal::IStimulator::enable_output).
+        amplitude_ma_ = 0.0f;
+    }
     return true;
 }
 

@@ -8,6 +8,7 @@ set(NMT_UI_VIEW_SRCS
     src/page_monitor.cpp
     src/page_menu.cpp
     src/page_entry.cpp
+    src/geometry.cpp
 )
 
 if(ESP_PLATFORM)

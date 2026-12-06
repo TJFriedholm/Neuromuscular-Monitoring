@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <initializer_list>
 
 #include "ui/monitor_model.hpp"
 #include "unity.h"
@@ -132,6 +133,30 @@ static void test_bad_impedance_is_flagged() {
     TEST_ASSERT_EQUAL(ui::Tone::Alert, v.electrodes_tone);
 }
 
+static void test_unmeasured_impedance_is_neutral_and_never_ok() {
+    // ADR-0021: no measurement, so neither "OK" nor an alarm.
+    for (const bool ok : {true, false}) {
+        ui::MonitorInput in;
+        in.impedance_measured = false;
+        in.impedance_ok = ok;
+        const ui::MonitorView v = ui::present(in);
+        TEST_ASSERT_EQUAL_STRING("Electrodes: not measured", v.electrodes);
+        TEST_ASSERT_EQUAL(ui::Tone::Muted, v.electrodes_tone);
+    }
+}
+
+static void test_confirmation_is_offered_only_while_checking_electrodes() {
+    ui::MonitorInput in;
+    in.electrodes_need_confirmation = true;
+    in.state = safety::State::CheckElectrodes;
+    TEST_ASSERT_TRUE(ui::present(in).show_confirm_electrodes);
+    in.state = safety::State::Calibrate;
+    TEST_ASSERT_FALSE(ui::present(in).show_confirm_electrodes);
+    in.state = safety::State::CheckElectrodes;
+    in.electrodes_need_confirmation = false;  // the simulator checks by itself
+    TEST_ASSERT_FALSE(ui::present(in).show_confirm_electrodes);
+}
+
 // --- twitch bars ---
 
 static void test_bars_mark_detection_and_clamp_fill() {
@@ -156,6 +181,8 @@ int main() {
     RUN_TEST(test_calibrating_hides_next_measurement);
     RUN_TEST(test_fault_shows_alert_and_offers_no_stop);
     RUN_TEST(test_bad_impedance_is_flagged);
+    RUN_TEST(test_unmeasured_impedance_is_neutral_and_never_ok);
+    RUN_TEST(test_confirmation_is_offered_only_while_checking_electrodes);
     RUN_TEST(test_bars_mark_detection_and_clamp_fill);
     return UNITY_END();
 }

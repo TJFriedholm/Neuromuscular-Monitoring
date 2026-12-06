@@ -16,7 +16,7 @@ import shutil
 import sys
 import time
 
-CODE_CAP = 21
+CODE_CAP = 89  # must equal shield::kBenchMaxPulseCode (ADR-0022)
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -77,7 +77,7 @@ def load_calibration(path):
     width = integer(data.get('width_us'), 'width_us', 200, 300)
     observations = data.get('observations')
     if not isinstance(observations, list) or not 2 <= len(observations) <= 22:
-        raise ValueError('2..22 measured points required; code cap remains 21')
+        raise ValueError(f'2..22 measured points required; code cap is {CODE_CAP}')
     points = []
     for row in observations:
         if not isinstance(row,dict):raise ValueError('observation must be an object')

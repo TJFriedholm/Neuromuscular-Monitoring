@@ -33,6 +33,7 @@
 #include "sdl_display.hpp"
 #include "sim_device/sim_device.hpp"
 #include "ui/app.hpp"
+#include "ui/geometry.hpp"
 
 namespace {
 
@@ -153,6 +154,8 @@ int main(int argc, char** argv) {
     float zoom = 0.0f;  // 0: actual size
     const char* snapshot = nullptr;
     const char* page = nullptr;
+    const char* geometry = nullptr;
+    float px_per_mm = 0.0f;  // 0: from the nominal 5" diagonal
     bool fault = false;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--zoom") == 0 && i + 1 < argc) {
@@ -161,6 +164,10 @@ int main(int argc, char** argv) {
             snapshot = argv[++i];
         } else if (std::strcmp(argv[i], "--page") == 0 && i + 1 < argc) {
             page = argv[++i];
+        } else if (std::strcmp(argv[i], "--geometry") == 0 && i + 1 < argc) {
+            geometry = argv[++i];
+        } else if (std::strcmp(argv[i], "--px-per-mm") == 0 && i + 1 < argc) {
+            px_per_mm = std::strtof(argv[++i], nullptr);
         } else if (std::strcmp(argv[i], "--fault") == 0) {
             fault = true;
         } else if (std::strcmp(argv[i], "--blockade") == 0 && i + 1 < argc) {
@@ -183,6 +190,49 @@ int main(int argc, char** argv) {
     if (page != nullptr && !open_page(app, page)) {
         std::fprintf(stderr, "unknown page: %s\n", page);
         return 2;
+    }
+
+    if (geometry != nullptr) {
+        // Test 32: every page idle, measuring, and with a latched fault.
+        if (px_per_mm <= 0.0f) px_per_mm = static_cast<float>(kWidth) / kPanelWidthMm;
+        FILE* f = std::fopen(geometry, "w");
+        if (f == nullptr) return 1;
+        std::fprintf(f, "meta,px_per_mm,%.4f\n", static_cast<double>(px_per_mm));
+        ui::TouchReport t[4];
+        g_device.tick(SDL_GetTicks());
+        t[0] = ui::report_all_pages(app, g_device.snapshot(), "idle", lv_screen_active(), px_per_mm, f);
+        // DEVICE_STIM's operator confirmation (ADR-0021): CheckElectrodes with
+        // the "Electrodes placed and checked" button. sim_device measures
+        // impedance instead, so this state is built from its snapshot.
+        {
+            ui::Snapshot c = g_device.snapshot();
+            c.monitor.state = safety::State::CheckElectrodes;
+            c.monitor.electrodes_need_confirmation = true;
+            c.monitor.impedance_measured = false;
+            t[3] = ui::report_all_pages(app, c, "confirm", lv_screen_active(), px_per_mm, f);
+        }
+        g_device.start();
+        const uint32_t give_up = SDL_GetTicks() + 20000;
+        while (!g_device.snapshot().monitor.has_measurement) {
+            g_device.tick(SDL_GetTicks());
+            if (SDL_GetTicks() > give_up) {
+                std::fprintf(stderr, "geometry: no measurement after 20 s, state %d\n",
+                             static_cast<int>(g_device.snapshot().monitor.state));
+                std::fclose(f);
+                return 4;
+            }
+            SDL_Delay(10);
+        }
+        t[1] = ui::report_all_pages(app, g_device.snapshot(), "measuring", lv_screen_active(), px_per_mm, f);
+        g_device.raise_stimulator_fault();
+        g_device.tick(SDL_GetTicks());
+        t[2] = ui::report_all_pages(app, g_device.snapshot(), "fault", lv_screen_active(), px_per_mm, f);
+        int n = 0, size = 0, gap = 0;
+        for (const auto& r : t) { n += r.targets; size += r.size_failures; gap += r.gap_failures; }
+        std::fprintf(f, "summary,targets,%d,size_failures,%d,gap_failures,%d\n", n, size, gap);
+        std::fclose(f);
+        std::printf("geometry: %d targets, %d too small, %d pairs too close -> %s\n", n, size, gap, geometry);
+        return (size == 0 && gap == 0) ? 0 : 3;
     }
 
     std::printf("NMT simulator. Click START. Keys: B blockade, I impedance, "

@@ -1,6 +1,6 @@
 # EMG and impedance share one polled ADC
 
-**Status:** proposed — impedance method needs bench validation
+**Status:** EMG part accepted; impedance part **deferred** by ADR-0021 (out of scope for this build)
 **Deviates from:** Design Specifications Rev 1, §5.1.2 (Impedance Detection: "must
 continuously measure skin-electrode impedance"), §5.6.1 (ADS1299 lead-off detection)
 **Relates to:** ADR-0010, ADR-0015

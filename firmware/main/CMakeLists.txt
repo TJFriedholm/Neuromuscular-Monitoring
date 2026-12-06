@@ -33,6 +33,14 @@ if(nmt_main_mode STREQUAL "REAL_DIAGNOSTICS_NO_STIM")
             target_compile_definitions(${COMPONENT_LIB} PRIVATE NMT_DIGIPOT_ZERO_CHECK=0)
         endif()
     endif()
+elseif(nmt_main_mode STREQUAL "DEVICE_STIM")
+    # The combined device (ADR-0024). Dummy loads only.
+    idf_component_register(
+        SRCS "device_main.cpp"
+        REQUIRES ui nmt_device cmap shield shield_acquisition shield_stimulation nmt_board
+                 esp_driver_uart esp_driver_i2c esp_driver_gpio esp_timer esp_system
+                 esp_app_format freertos
+    )
 elseif(nmt_main_mode STREQUAL "SIMULATION")
     idf_component_register(
         SRCS "main.cpp"

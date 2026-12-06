@@ -15,6 +15,7 @@ preserved. No original build directories or managed components were copied.
 | `bench/`, default `NMT_BENCH_STIM=OFF` | Standalone acquisition/driver console | Excluded |
 | `verification/`, `REAL_NO_STIM` | Two-tab Monitor/Verification; actual EMG/Test 14 with PC setup and automatic saving | Excluded |
 | `verification/`, `DEMO` | Explicit DEMO / NO STIMULATION; Tyler synthetic response scenarios; verification recording disabled | Excluded |
+| `firmware/`, `DEVICE_STIM` (`firmware/build-device` only) | Board UI and `nmt_device`: real stimulation and EMG, dummy loads only ([DEVICE_STIM.md](docs/DEVICE_STIM.md), ADR-0024) | **Linked** |
 
 Tyler's separate opt-in stimulating bench source is retained. It is not part
 of this validation, and neither display mode can enable it. The

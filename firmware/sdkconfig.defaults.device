@@ -1,0 +1,16 @@
+# DEVICE_STIM only (ADR-0024), on top of sdkconfig.defaults. The other modes
+# do not read this file.
+
+# ---- Watchdogs (ADR-0012 layer 3; Verification Test 28) ----------------------
+# A hung task or a stuck interrupt panics and resets the chip, which returns
+# STIM_PULSE and STIM_OUTPUT_ENABLE (GPIO46/47) to their reset state; the
+# ISO7720F outputs default low. The device task feeds the task watchdog; the
+# idle-task checks catch a task spinning on either core (the EMG task is on
+# core 1).
+CONFIG_ESP_INT_WDT=y
+CONFIG_ESP_TASK_WDT_EN=y
+CONFIG_ESP_TASK_WDT_INIT=y
+CONFIG_ESP_TASK_WDT_PANIC=y
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=3
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0=y
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=y

@@ -23,6 +23,10 @@ add_subdirectory(${NMT_COMPONENTS}/shield     ${CMAKE_BINARY_DIR}/shield)
 add_subdirectory(${NMT_COMPONENTS}/nmt_bench_diag ${CMAKE_BINARY_DIR}/nmt_bench_diag)
 # Only the UI model builds here; the LVGL view needs the simulator.
 add_subdirectory(${NMT_COMPONENTS}/ui         ${CMAKE_BINARY_DIR}/ui)
+# Combined device build (ADR-0024): response measurement and the
+# hardware-backed controller's pure core.
+add_subdirectory(${NMT_COMPONENTS}/cmap       ${CMAKE_BINARY_DIR}/cmap)
+add_subdirectory(${NMT_COMPONENTS}/nmt_device ${CMAKE_BINARY_DIR}/nmt_device)
 
 function(nmt_add_test name)
     add_executable(${name} ${name}.cpp)
@@ -44,6 +48,10 @@ nmt_add_test(test_bench_diag        nmt_bench_diag)
 nmt_add_test(test_adc_registers     nmt_bench_diag)
 nmt_add_test(test_adc_write_restore nmt_bench_diag)
 nmt_add_test(test_digipot_zero      nmt_bench_diag)
+nmt_add_test(test_cmap              nmt_cmap)
+nmt_add_test(test_device            nmt_device nmt_hal_mock)
+nmt_add_test(test_emg_window        nmt_device)
+nmt_add_test(test_rolling_trace     nmt_device)
 
 # Exercise the actual GPIO/VO4 startup implementation with fault-injecting SDK
 # substitutes. No ESP-IDF libraries or physical device are used on the host.

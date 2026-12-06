@@ -111,7 +111,7 @@ void ElectrodesPage::create(lv_obj_t* body) {
     lv_obj_t* r = row(card_, 16, LV_FLEX_ALIGN_END);
     lv_obj_set_size(r, lv_pct(100), LV_SIZE_CONTENT);
     value_ = label(r, &plex_mono_140_semibold, color::kGreen);
-    label(r, &plex_sans_46_medium, color::kMuted, "k\xCE\xA9");  // kΩ
+    unit_ = label(r, &plex_sans_46_medium, color::kMuted, "k\xCE\xA9");  // kΩ
     spacer(r);
     chip_ = label(r, &plex_sans_32_semibold, color::kGreen);
     lv_obj_set_style_pad_hor(chip_, 14, 0);
@@ -119,12 +119,27 @@ void ElectrodesPage::create(lv_obj_t* body) {
     lv_obj_set_style_radius(chip_, 8, 0);
     lv_obj_set_style_bg_opa(chip_, LV_OPA_COVER, 0);
     spacer(card_);
-    wrapping_label(card_, &plex_sans_32, color::kSub,
-                   "Allowed 0.5 \xE2\x80\x93 50 k\xCE\xA9. Measured continuously while the "
-                   "device runs.");
+    note_ = wrapping_label(card_, &plex_sans_32, color::kSub);
 }
 
 void ElectrodesPage::show(const Snapshot& s) {
+    if (!s.monitor.impedance_measured) {
+        // ADR-0021: nothing measured, so no value, no unit and no verdict.
+        set_text(value_, "\xE2\x80\x94");  // "—"
+        lv_obj_set_style_text_color(value_, color::kGrey, 0);
+        set_visible(unit_, false);
+        lv_obj_set_style_border_color(card_, color::kLine, 0);
+        set_text(chip_, "Not measured");
+        lv_obj_set_style_text_color(chip_, tone_color(Tone::Muted), 0);
+        lv_obj_set_style_bg_color(chip_, tone_chip(Tone::Muted), 0);
+        set_text(note_,
+                 "Not measured in this build (ADR-0021). The operator confirms the "
+                 "electrodes before each calibration. A poor contact reads as deeper block.");
+        return;
+    }
+    set_visible(unit_, true);
+    set_text(note_, "Allowed 0.5 \xE2\x80\x93 50 k\xCE\xA9. Measured continuously while the "
+                    "device runs.");
     char v[12];
     std::snprintf(v, sizeof v, "%.1f", static_cast<double>(s.impedance_ohm / 1000.0f));
     set_text(value_, v);
@@ -134,6 +149,31 @@ void ElectrodesPage::show(const Snapshot& s) {
     set_text(chip_, s.monitor.impedance_ok ? "In range" : "Out of range");
     lv_obj_set_style_text_color(chip_, tone_color(tone), 0);
     lv_obj_set_style_bg_color(chip_, tone_chip(tone), 0);
+}
+
+// ---- Electrode confirmation ---------------------------------------------------
+
+void ConfirmElectrodesPage::create(lv_obj_t* body, App& app) {
+    root = page(body);
+    lv_obj_t* c = column(root, 20);
+    card(c, 2);
+    lv_obj_set_size(c, lv_pct(100), lv_pct(100));
+    lv_obj_set_style_pad_hor(c, 36, 0);
+    lv_obj_set_style_pad_ver(c, 28, 0);
+    lv_obj_set_style_border_color(c, color::kCyan, 0);
+    label(c, &plex_sans_46_semibold, color::kText, "Check the electrodes");
+    wrapping_label(c, &plex_sans_32, color::kSub,
+                   "Impedance is not measured in this build. Place the electrodes and "
+                   "check them yourself, then confirm to start calibration. Dummy load "
+                   "and signal generator only, never a person.");
+    spacer(c);
+    lv_obj_t* b = button(c, 640);
+    lv_obj_set_style_bg_color(b, color::kCyan, 0);
+    lv_obj_set_style_border_width(b, 0, 0);
+    lv_obj_set_style_text_color(b, color::kWhite, 0);
+    lv_obj_set_style_text_letter_space(b, 0, 0);
+    lv_label_set_text(lv_label_create(b), "Electrodes placed and checked");
+    on_click(b, [&app] { app.controller().confirm_electrodes(); });
 }
 
 // ---- About ----------------------------------------------------------------------

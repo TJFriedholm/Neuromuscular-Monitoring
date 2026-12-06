@@ -55,6 +55,11 @@ include("{(ROOT/'verification/main/CMakeLists.txt').as_posix()}")
     def test_invalid_mode(self):
         self.reject_display_config({"NMT_FIRMWARE_MODE": "UNKNOWN"}, "Unsupported NMT_FIRMWARE_MODE")
 
+    def test_device_stim_is_refused_outside_its_build_directory(self):
+        # ADR-0024: the stimulating mode only in firmware/build-device.
+        self.reject_display_config({"NMT_FIRMWARE_MODE": "DEVICE_STIM"},
+                                   "must be built in firmware/build-device")
+
     def test_invalid_bus(self):
         self.reject_display_config({"NMT_DIAGNOSTIC_BUS": "SHARED"}, "Unsupported NMT_DIAGNOSTIC_BUS")
 

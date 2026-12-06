@@ -49,7 +49,8 @@ inline constexpr int32_t kFooterH = 148;
 inline constexpr int32_t kSide = 32;
 inline constexpr int32_t kRadius = 12;
 // Menu and settings tiles.
-inline constexpr int32_t kTileH = 189;
+// 171, not 189: the second row must end 5 mm above the footer buttons (Test 32).
+inline constexpr int32_t kTileH = 171;
 
 lv_color_t tone_color(Tone t);
 lv_color_t tone_border(Tone t);

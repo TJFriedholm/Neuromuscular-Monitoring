@@ -32,7 +32,7 @@ class Link:
             cmd=bytes(self.tx).decode().strip();self.commands.append(cmd);self.tx.clear()
             if cmd.startswith('bench_identity '):
                 row={k:plan()[k] for k in ('elf','board_id','mode','calibration_sha256')}
-                row.update(schema=1,challenge=int(cmd.split()[1]),code_cap=21,fault=False,output_enabled=False,emg_running=False)
+                row.update(schema=1,challenge=int(cmd.split()[1]),code_cap=b.CODE_CAP,fault=False,output_enabled=False,emg_running=False)
                 if self.wrong:row['elf']='b'*64
                 line='BENCH_ID '+json.dumps(row)
             else:
@@ -79,7 +79,7 @@ class EvidenceTests(unittest.TestCase):
             with self.subTest(key=key,value=value),tempfile.TemporaryDirectory() as f:
                 p,d=self.calibration(f);d[key]=value;p.write_text(json.dumps(d))
                 with self.assertRaises(ValueError):b.load_calibration(p)
-        for key,value in [('code',22),('pulse_voltage_v',float('inf')),('pulse_voltage_v',-1),
+        for key,value in [('code',b.CODE_CAP+1),('pulse_voltage_v',float('inf')),('pulse_voltage_v',-1),
                           ('voltage_uncertainty_v',None),('evidence_sha256','0'*64)]:
             with self.subTest(key=key),tempfile.TemporaryDirectory() as f:
                 p,d=self.calibration(f);d['observations'][1][key]=value;p.write_text(json.dumps(d))
@@ -103,7 +103,7 @@ class EvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'outside measured range'):b.validate_plan(p,cal)
 
     def test_invalid_plan_never_touches_transport(self):
-        for field,value in [('value',22),('cycles',31),('fixture_confirmed_no_person',False),
+        for field,value in [('value',b.CODE_CAP+1),('cycles',31),('fixture_confirmed_no_person',False),
                             ('mode','REAL_NO_STIM'),('width_us',301),('period_s',0),
                             ('actual_load_uncertainty_ohm',None),('waveform_accuracy_record','')]:
             link=Link();p=plan();p[field]=value
