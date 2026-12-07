@@ -19,6 +19,7 @@
 #define NMT_SHIELD_SHIELD_EMG_HPP
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <mutex>
 #include <vector>
@@ -39,6 +40,30 @@
 #include "shield/ads122c04.hpp"
 
 namespace shield {
+
+// The sample ring's storage. In the DEVICE_STIM build (NMT_EMG_INTERNAL_RAM)
+// it comes from internal RAM: 96 KB would otherwise go to PSRAM, which the
+// display and the executing code share, and heavy redraws then stall the
+// worker long enough to lose conversions (LAB_SESSION_2026-12-07). Other
+// builds and the host tests use plain malloc. The member types are the same
+// in every build; only the out-of-line functions differ.
+void* emg_ring_alloc(std::size_t bytes);
+void emg_ring_free(void* p);
+
+template <class T>
+struct EmgRingAllocator {
+    using value_type = T;
+    EmgRingAllocator() = default;
+    template <class U>
+    EmgRingAllocator(const EmgRingAllocator<U>&) {}
+    T* allocate(std::size_t n) { return static_cast<T*>(emg_ring_alloc(n * sizeof(T))); }
+    void deallocate(T* p, std::size_t) { emg_ring_free(p); }
+    template <class U>
+    bool operator==(const EmgRingAllocator<U>&) const { return true; }
+    template <class U>
+    bool operator!=(const EmgRingAllocator<U>&) const { return false; }
+};
+
 struct EmgTimedSample { std::int64_t us; std::uint32_t index; float mv; };
 
 struct EmgStats {
@@ -68,8 +93,13 @@ enum class EmgStartError {
 class ShieldEmg final : public hal::IEmg {
   public:
     // `mux` selects the EMG input (normally board.hpp's kEmgMux).
+    // `worker_core` pins the polling task. Its timer and I2C interrupts run on
+    // the core that calls start() and creates the bus; the combined device
+    // puts all three on core 0 and the display on core 1, because the display
+    // adapter's cache maintenance disables interrupts and task switches on its
+    // own core for up to about 2 ms (LAB_SESSION_2026-12-07).
     ShieldEmg(Ads122c04& adc, i2c_master_bus_handle_t bus, ads122c04::Mux mux,
-              float front_end_gain);
+              float front_end_gain, int worker_core = 1);
     ~ShieldEmg() override;
 
     // hal::IEmg
@@ -119,6 +149,7 @@ class ShieldEmg final : public hal::IEmg {
     i2c_master_bus_handle_t bus_;
     ads122c04::Mux mux_;
     float gain_;
+    int worker_core_;
     float vref_v_ = ads122c04::kInternalRefV;
     std::atomic<EmgStartError> start_error_{EmgStartError::None};
 
@@ -136,8 +167,8 @@ class ShieldEmg final : public hal::IEmg {
     mutable std::mutex control_mutex_; // serializes start/stop; never taken by worker
 
     mutable std::mutex mutex_;  // guards ring_, total_ and stats_
-    std::vector<float> ring_;
-    std::vector<std::int64_t> times_;
+    std::vector<float, EmgRingAllocator<float>> ring_;
+    std::vector<std::int64_t, EmgRingAllocator<std::int64_t>> times_;
     std::atomic<std::uint32_t> total_{0};
     EmgStats stats_;
 #if NMT_EMG_TIMING

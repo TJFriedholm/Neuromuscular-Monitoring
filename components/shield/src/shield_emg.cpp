@@ -4,9 +4,13 @@
 #include <cmath>
 #include <limits>
 #include <exception>
+#include <cstdlib>
 
 #include "esp_timer.h"
 #include "shield/sample_math.hpp"
+#if defined(ESP_PLATFORM) && NMT_EMG_INTERNAL_RAM
+#include "esp_heap_caps.h"
+#endif
 #if NMT_EMG_TIMING
 #include <new>
 #ifdef ESP_PLATFORM
@@ -17,6 +21,27 @@
 namespace shield {
 
 using namespace ads122c04;
+
+// Out of memory aborts, as operator new does with exceptions off.
+void* emg_ring_alloc(std::size_t bytes) {
+    void* p = nullptr;
+#if defined(ESP_PLATFORM) && NMT_EMG_INTERNAL_RAM
+    p = heap_caps_malloc(bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (!p) std::abort();  // no PSRAM fallback: that is the fault being fixed
+#else
+    p = std::malloc(bytes);
+    if (!p && bytes) std::abort();
+#endif
+    return p;
+}
+
+void emg_ring_free(void* p) {
+#if defined(ESP_PLATFORM) && NMT_EMG_INTERNAL_RAM
+    heap_caps_free(p);
+#else
+    std::free(p);
+#endif
+}
 
 namespace {
 constexpr std::size_t kRingSamples = 8192;  // ~4 s at 2000 SPS
@@ -52,8 +77,9 @@ static_assert(std::atomic<std::uint32_t>::is_always_lock_free&&std::atomic<int>:
 #endif
 }  // namespace
 
-ShieldEmg::ShieldEmg(Ads122c04& adc, i2c_master_bus_handle_t bus, Mux mux, float front_end_gain)
-    : adc_(adc), bus_(bus), mux_(mux), gain_(front_end_gain), ring_(kRingSamples, 0.0f),
+ShieldEmg::ShieldEmg(Ads122c04& adc, i2c_master_bus_handle_t bus, Mux mux, float front_end_gain,
+                     int worker_core)
+    : adc_(adc), bus_(bus), mux_(mux), gain_(front_end_gain), worker_core_(worker_core), ring_(kRingSamples, 0.0f),
       times_(kRingSamples, 0) {
     exited_ = xSemaphoreCreateBinary();
 #if NMT_EMG_TIMING
@@ -309,7 +335,7 @@ bool ShieldEmg::start() {
 
     running_ = true;
     if (xTaskCreatePinnedToCore(task_entry, "emg", 4096, this, configMAX_PRIORITIES - 2, &task_,
-                                1) != pdPASS) {
+                                worker_core_) != pdPASS) {
         running_ = false;
         task_ = nullptr;
         return fail(EmgStartError::NoResources);

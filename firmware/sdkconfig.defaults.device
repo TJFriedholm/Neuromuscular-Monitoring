@@ -14,3 +14,12 @@ CONFIG_ESP_TASK_WDT_PANIC=y
 CONFIG_ESP_TASK_WDT_TIMEOUT_S=3
 CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0=y
 CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=y
+
+# ---- EMG acquisition vs. display cache writeback (LAB_SESSION_2026-12-07) ----
+# esp_cache_msync writes a frame buffer back to PSRAM inside a critical
+# section (interrupts off). A large redraw (the Signal page's chart) held it
+# for about 2 ms, delaying the EMG timer and I2C interrupts past the ADC's
+# 0.5 ms conversion period, so conversions were lost and the device faulted
+# EmgHardware. Slicing the writeback lets those interrupts run in between.
+CONFIG_ESP_MM_CACHE_MSYNC_C2M_CHUNKED_OPS=y
+CONFIG_ESP_MM_CACHE_MSYNC_C2M_CHUNKED_OPS_MAX_LEN=0x4000

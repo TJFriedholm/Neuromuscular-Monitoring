@@ -1,0 +1,19 @@
+# DEVICE_STIM only (CMakeLists.txt). Keeps the EMG read path's code out of
+# PSRAM: with CONFIG_SPIRAM_XIP_FROM_PSRAM the code is fetched from the same
+# PSRAM the display redraws, and a stalled fetch delays an I2C read past the
+# ADC's next conversion (LAB_SESSION_2026-12-07, EMG diagnosis).
+[mapping:nmt_emg_acquisition]
+archive: libshield_acquisition.a
+entries:
+    shield_emg (noflash)
+    ads122c04 (noflash)
+
+[mapping:nmt_emg_i2c_master]
+archive: libesp_driver_i2c.a
+entries:
+    i2c_master (noflash)
+
+[mapping:nmt_emg_pthread]
+archive: libpthread.a
+entries:
+    pthread (noflash)

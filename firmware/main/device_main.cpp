@@ -9,8 +9,9 @@
 // and runs two tasks.
 //
 // Who runs what (embedded note):
-//   - "emg" task (ShieldEmg, core 1, high priority): polls the ADC every
-//     400 us. The only reader of the ADC.
+//   - "emg" task (ShieldEmg, core 0, high priority): polls the ADC every
+//     400 us. The only reader of the ADC. Its timer and I2C interrupts are
+//     on core 0 too; the LVGL task is pinned to core 1, away from them.
 //   - "device" task (core 0): device::Device::step() in a loop. Calibration
 //     and trains block inside it. The only writer of the pot and the only
 //     caller of the pulse one-shot. Subscribed to the task watchdog.
@@ -27,6 +28,7 @@
 
 #include <atomic>
 #include <cinttypes>
+#include <cstring>
 #include <cstdint>
 #include <cstdio>
 
@@ -366,9 +368,37 @@ void marker_task(void*) {
     }
 }
 
+// ---- Test 24: result-shown marker (GPIO22, shared with Test 20) -------------
+// While on, the frame that first shows a new Train-of-Four result is rendered
+// at once (lv_refr_now) and GPIO22 goes high as it is handed to the panel, for
+// one frame (about 33 ms). The scope measures T4 (on the load) to this edge.
+// The panel shows the frame at its next refresh, up to one 33 ms period later.
+// Only one of the two GPIO22 markers can be on at a time.
+std::atomic<bool> g_result_marker_on{false};
+
+void toggle_result_marker() {
+    if (!g_marker_ready) {
+        std::printf("RESULT_MARKER unavailable (GPIO22 setup failed at boot)\n");
+        return;
+    }
+    if (g_marker_on.load()) {
+        std::printf("RESULT_MARKER refused: the Test 20 marker (M) is on\n");
+        return;
+    }
+    const bool on = !g_result_marker_on.load();
+    if (!on) gpio_set_level(kMarkerGpio, 0);
+    g_result_marker_on = on;
+    std::printf("RESULT_MARKER,%s,t_ms=%" PRIu64 ",gpio=22\n", on ? "on" : "off",
+                static_cast<std::uint64_t>(esp_timer_get_time()) / 1000);
+}
+
 void toggle_marker() {
     if (!g_marker_ready) {
         std::printf("MARKER unavailable (GPIO22 setup failed at boot)\n");
+        return;
+    }
+    if (g_result_marker_on.load()) {
+        std::printf("MARKER refused: the Test 24 result marker (D) is on\n");
         return;
     }
     const bool on = !g_marker_on.load();
@@ -488,6 +518,10 @@ void on_key(char key) {
         case 'M':
             toggle_marker();
             break;
+        case 'd':
+        case 'D':
+            toggle_result_marker();
+            break;
         case '1':
         case '2':
         case '3':
@@ -497,6 +531,21 @@ void on_key(char key) {
         case 'L':
             toggle_load();
             break;
+#if NMT_EMG_TIMING
+        case 't':
+        case 'T':
+            // Diagnostic build only (-DNMT_EMG_TIMING=ON): stop the EMG and
+            // print the acquisition timing report. The EMG stays stopped
+            // (reboot to continue); in a stimulating state the device faults.
+            if (g_emg->stop()) {
+                if (!g_emg->export_timing(stdout, g_firmware, "device_stim")) {
+                    std::printf("TIMING,no complete report\n");
+                }
+            } else {
+                std::printf("TIMING,EMG stop failed\n");
+            }
+            break;
+#endif
         default:
             break;
     }
@@ -530,6 +579,30 @@ void on_frame(lv_timer_t*) {
     const ui::Snapshot s = g_device->snapshot();
     g_app.show(s);
     const bool in_fault = s.monitor.state == safety::State::Fault;
+
+    // Test 24: a new result is a change in the four twitch amplitudes.
+    {
+        static float last_amps[tof::kTwitchCount] = {};
+        static bool last_has = false;
+        static bool result_high = false;
+        if (result_high) {
+            gpio_set_level(kMarkerGpio, 0);
+            result_high = false;
+        }
+        const bool fresh = s.monitor.has_measurement &&
+                           (!last_has || std::memcmp(last_amps, s.monitor.amps_mv,
+                                                     sizeof last_amps) != 0);
+        last_has = s.monitor.has_measurement;
+        std::memcpy(last_amps, s.monitor.amps_mv, sizeof last_amps);
+        if (fresh && g_result_marker_on.load()) {
+            lv_refr_now(nullptr);
+            gpio_set_level(kMarkerGpio, 1);
+            result_high = true;
+            std::printf("RESULT_SHOWN,%lld,count=%u (frame handed to the panel)\n",
+                        static_cast<long long>(esp_timer_get_time() / 1000),
+                        static_cast<unsigned>(s.monitor.tof.count));
+        }
+    }
 
     // Test 26: when the fault first reaches the screen, and the marker reset.
     static bool fault_shown = false;
@@ -668,7 +741,9 @@ extern "C" void app_main(void) {
 
     // 5. EMG: identity check, 400 kHz, start. A failure here is not fatal: the
     //    device raises EmgHardware at START.
-    g_emg = new shield::ShieldEmg(*g_adc, bus, shield::kEmgMux, shield::kFrontEndGain);
+    // Core 0, with its timer and I2C interrupts (created here, on core 0);
+    // the display task is pinned to core 1 below (LAB_SESSION_2026-12-07).
+    g_emg = new shield::ShieldEmg(*g_adc, bus, shield::kEmgMux, shield::kFrontEndGain, 0);
     if (g_adc->reset() != ESP_OK) {
         ESP_LOGE(kTag, "ADC reset/identity failed; EMG not started");
     } else if (g_adc->set_scl_hz(shield::kI2cStreamHz) != ESP_OK) {
@@ -715,6 +790,10 @@ extern "C" void app_main(void) {
     //    is no STOP, so the device does not run.
     bsp_display_cfg_t dc = {};
     dc.lv_adapter_cfg = ESP_LV_ADAPTER_DEFAULT_CONFIG();
+    // Core 1 only. Each rotated flush invalidates the 1.8 MB frame buffer's
+    // cache with interrupts off on the calling core; the EMG task and its
+    // interrupts are on core 0 so that cannot delay a conversion read.
+    dc.lv_adapter_cfg.task_core_id = 1;
     dc.rotation = ESP_LV_ADAPTER_ROTATE_90;
     dc.tear_avoid_mode = ESP_LV_ADAPTER_TEAR_AVOID_MODE_TRIPLE_PARTIAL;
     dc.touch_flags.swap_xy = 1;
@@ -746,5 +825,5 @@ extern "C" void app_main(void) {
     bsp_display_unlock();
     bsp_display_backlight_on();
     ESP_LOGI(kTag, "DEVICE_STIM running. Keys: S status, W watchdog test, R Test 20 windows, M Test 20 marker, "
-             "1/2/3 Test 26 injection, L Test 27 load.");
+             "1/2/3 Test 26 injection, L Test 27 load, D Test 24 result marker.");
 }
